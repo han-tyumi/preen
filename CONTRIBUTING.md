@@ -32,6 +32,7 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
   `src/files.zig` writes what comes out.
 - `src/Printer.zig` prints findings, errors and the summary through the compiler's reports, and
   `src/terminal.zig` decides on colors and width. `src/catalog.zig` prints the rules themselves.
+- `src/licenses.zig` has the notices preen owes for the code it's built with, from `legal_details`.
 - `src/Source.zig` is one Roc file as the compiler's parser read it: its text, tokens and tree.
 - `src/Tree.zig` is every statement, expression, pattern and type annotation in a file, so a rule
   asks for the ones it's about. It's the only file that knows where the compiler keeps their children.
@@ -75,6 +76,9 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 3. Run `mise run check` and mend what the compiler's changes broke. Most of it will be in
    `src/Tree.zig`, `src/Source.zig` and rules that read a part of the tree that changed.
 4. Update the versions in [STYLE.md](STYLE.md) › Sources.
+5. Update `legal_details`, which names what's really in the program: Roc, Zig, the C libraries Zig
+   links, and the projects that Zig's library says in its own source it was ported from. Tests hold
+   it to the licenses that come with Roc and Zig, but not to a new third party.
 
 ## Conventions
 

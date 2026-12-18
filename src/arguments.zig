@@ -21,6 +21,7 @@ pub const Command = union(enum) {
     rules,
     explain: *const Rule,
     version,
+    licenses,
 
     /// The text to print.
     help: []const u8,
@@ -53,7 +54,7 @@ pub const Problem = union(enum) {
 pub const Misspelling = struct { written: []const u8, closest: ?[]const u8 };
 
 /// Every command, in the order help lists them.
-pub const Name = enum { check, rules, explain, version, help };
+pub const Name = enum { check, rules, explain, version, licenses, help };
 
 const main_help =
     \\Check Roc code against a project's conventions
@@ -61,11 +62,12 @@ const main_help =
     \\Usage: preen [OPTIONS] <COMMAND>
     \\
     \\Commands:
-    \\  check    Check .roc files, and the .roc files in folders
-    \\  rules    List every rule, and whether it runs by default
-    \\  explain  Explain what a rule asks for and where it comes from
-    \\  version  Print preen's version, and the version of Roc it reads
-    \\  help     Print this message, or the help of a command
+    \\  check     Check .roc files, and the .roc files in folders
+    \\  rules     List every rule, and whether it runs by default
+    \\  explain   Explain what a rule asks for and where it comes from
+    \\  version   Print preen's version, and the version of Roc it reads
+    \\  licenses  Print the licenses of preen and of the code it's built with
+    \\  help      Print this message, or the help of a command
     \\
     \\Options:
     \\      --no-color  Do not use ANSI escape codes in CLI output
@@ -124,6 +126,17 @@ const version_help =
     \\Print preen's version, and the version of Roc it reads
     \\
     \\Usage: preen version [OPTIONS]
+    \\
+    \\Options:
+    \\      --no-color  Do not use ANSI escape codes in CLI output
+    \\  -h, --help      Print help
+    \\
+;
+
+const licenses_help =
+    \\Print the licenses of preen and of the code it's built with
+    \\
+    \\Usage: preen licenses [OPTIONS]
     \\
     \\Options:
     \\      --no-color  Do not use ANSI escape codes in CLI output
@@ -218,7 +231,7 @@ const Parser = struct {
         const operand_limit: usize = switch (name) {
             .check => std.math.maxInt(usize),
             .explain, .help => 1,
-            .rules, .version => 0,
+            .rules, .version, .licenses => 0,
         };
         if (parts.operands.len > operand_limit) return .{ .problem = .{ .unexpected_argument = .{
             .command = name,
@@ -240,6 +253,7 @@ const Parser = struct {
                 return .{ .explain = parser.known_rules[index] };
             },
             .version => return .version,
+            .licenses => return .licenses,
             .help => {
                 const written = operand orelse return .{ .help = main_help };
                 const explained = std.meta.stringToEnum(Name, written) orelse
@@ -282,7 +296,7 @@ const Parser = struct {
     fn unknownFlag(parser: *Parser, command: ?Name, argument: []const u8) Allocator.Error!Command {
         const flags: []const []const u8 = if (command) |name| switch (name) {
             .check => &check_flags,
-            .rules, .explain, .version, .help => &common_flags,
+            .rules, .explain, .version, .licenses, .help => &common_flags,
         } else &main_flags;
         const written = std.mem.sliceTo(argument, '=');
         return .{ .problem = .{ .unknown_flag = .{
@@ -336,6 +350,7 @@ fn helpOf(name: Name) []const u8 {
         .rules => rules_help,
         .explain => explain_help,
         .version => version_help,
+        .licenses => licenses_help,
         .help => main_help,
     };
 }
@@ -500,6 +515,10 @@ test "a rule's flag needs a value, and explain needs a rule" {
 
 test "an argument a command doesn't take is a problem" {
     try expectProblem(
+        .{ .unexpected_argument = .{ .command = .licenses, .argument = "roc" } },
+        &.{ "licenses", "roc" },
+    );
+    try expectProblem(
         .{ .unexpected_argument = .{ .command = .rules, .argument = "src" } },
         &.{ "rules", "src" },
     );
@@ -509,9 +528,10 @@ test "an argument a command doesn't take is a problem" {
     );
 }
 
-test "explain, rules and version" {
+test "explain, rules, licenses and version" {
     try expectCommand(.{ .explain = example_rules[0] }, &.{ "explain", "import-order" });
     try expectCommand(.rules, &.{"rules"});
+    try expectCommand(.licenses, &.{"licenses"});
     for ([_][:0]const u8{ "version", "--version", "-v" }) |written| {
         try expectCommand(.version, &.{written});
     }

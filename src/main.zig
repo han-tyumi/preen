@@ -10,6 +10,7 @@ const arguments = @import("arguments.zig");
 const catalog = @import("catalog.zig");
 const check = @import("check.zig");
 const discovery = @import("discovery.zig");
+const licenses = @import("licenses.zig");
 const Printer = @import("Printer.zig");
 const rules = @import("rules.zig");
 const terminal = @import("terminal.zig");
@@ -58,6 +59,7 @@ fn run(init: std.process.Init, command: arguments.Command, printers: Printers) !
         .rules => try catalog.list(output, &rules.all),
         .explain => |rule| try catalog.explain(output, rule),
         .version => try output.print("preen {s}, for Roc {s}\n", .{ versions.preen, versions.roc }),
+        .licenses => try output.writeAll(licenses.notices),
         .help => |text| try output.writeAll(text),
         .problem => |problem| {
             try printers.reports.printProblem(arena, problem);

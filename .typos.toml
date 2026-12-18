@@ -1,0 +1,3 @@
+[files]
+# Licenses are kept word for word.
+extend-exclude = ["legal_details"]

@@ -23,4 +23,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) to build it.
 ## License
 
 [UPL-1.0](LICENSE), as Roc is. preen is built on the Roc compiler's parser, which is under the same
-license.
+license. `preen licenses` prints the notices of everything it's built with.

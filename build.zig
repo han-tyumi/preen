@@ -21,25 +21,7 @@ pub fn build(builder: *std.Build) void {
     const optimize = builder.standardOptimizeOption(.{});
     const roc = builder.dependency("roc", .{ .target = target, .optimize = optimize });
 
-    // The compiler's modules need libc.
-    const root = builder.createModule(.{
-        .root_source_file = builder.path("src/main.zig"),
-        .target = target,
-        .optimize = optimize,
-        .link_libc = true,
-    });
-    for (compiler_modules) |name| root.addImport(name, roc.module(name));
-
-    const versions = builder.addOptions();
-    versions.addOption([]const u8, "preen", package.version);
-    versions.addOption([]const u8, "roc", roc_version);
-    root.addOptions("versions", versions);
-
-    // Roc's standard library, which no default rule may find anything in.
-    root.addAnonymousImport("Builtin.roc", .{
-        .root_source_file = roc.path("src/build/roc/Builtin.roc"),
-    });
-
+    const root = createRoot(builder, roc, .{ .target = target, .optimize = optimize });
     const executable = builder.addExecutable(.{ .name = "preen", .root_module = root });
     builder.installArtifact(executable);
 
@@ -54,6 +36,47 @@ pub fn build(builder: *std.Build) void {
     for (command_line.programs) |program| {
         test_step.dependOn(addProgram(builder, executable, program));
     }
+}
+
+/// Creates the module that preen's program and its tests are built from.
+fn createRoot(
+    builder: *std.Build,
+    roc: *std.Build.Dependency,
+    options: struct {
+        target: std.Build.ResolvedTarget,
+        optimize: std.lang.Optimize,
+    },
+) *std.Build.Module {
+    // The compiler's modules need libc.
+    const root = builder.createModule(.{
+        .root_source_file = builder.path("src/main.zig"),
+        .target = options.target,
+        .optimize = options.optimize,
+        .link_libc = true,
+    });
+    for (compiler_modules) |name| root.addImport(name, roc.module(name));
+
+    const versions = builder.addOptions();
+    versions.addOption([]const u8, "preen", package.version);
+    versions.addOption([]const u8, "roc", roc_version);
+    root.addOptions("versions", versions);
+
+    const zig_lib: std.Build.LazyPath = .zig_lib;
+    for ([_]struct { []const u8, std.Build.LazyPath }{
+        .{ "legal_details", builder.path("legal_details") },
+
+        // Only tests read the rest: Roc's standard library, which no default rule may find
+        // anything in, and the licenses that `legal_details` must have.
+        .{ "Builtin.roc", roc.path("src/build/roc/Builtin.roc") },
+        .{ "Roc's LICENSE", roc.path("LICENSE") },
+        .{ "Zig's LICENSE", zig_lib.path(builder, "../LICENSE") },
+        .{ "musl's COPYRIGHT", zig_lib.path(builder, "libc/musl/COPYRIGHT") },
+        .{ "mingw-w64's COPYING", zig_lib.path(builder, "libc/mingw/COPYING") },
+    }) |embedded| {
+        const name, const file = embedded;
+        root.addAnonymousImport(name, .{ .root_source_file = file });
+    }
+    return root;
 }
 
 /// Runs the built preen, and compares its exit code and everything it prints.

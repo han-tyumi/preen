@@ -3,11 +3,12 @@ Check Roc code against a project's conventions
 Usage: preen [OPTIONS] <COMMAND>
 
 Commands:
-  check    Check .roc files, and the .roc files in folders
-  rules    List every rule, and whether it runs by default
-  explain  Explain what a rule asks for and where it comes from
-  version  Print preen's version, and the version of Roc it reads
-  help     Print this message, or the help of a command
+  check     Check .roc files, and the .roc files in folders
+  rules     List every rule, and whether it runs by default
+  explain   Explain what a rule asks for and where it comes from
+  version   Print preen's version, and the version of Roc it reads
+  licenses  Print the licenses of preen and of the code it's built with
+  help      Print this message, or the help of a command
 
 Options:
       --no-color  Do not use ANSI escape codes in CLI output
