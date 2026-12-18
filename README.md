@@ -18,7 +18,16 @@ preen check --fix src               # mend what can be, and show what's left
 `preen rules` lists the rules, `preen explain <rule>` says why one is there, and `preen help` has the
 rest. It prints and exits as `roc check` does.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) to build it.
+## Install
+
+Nothing is released yet, so for now preen is built from source, as
+[CONTRIBUTING.md](CONTRIBUTING.md) says. Once it's released, [mise](https://mise.jdx.dev) will install
+it from these lines of a project's `mise.toml`:
+
+```toml
+[tools]
+"github:han-tyumi/preen" = "0.1.0"
+```
 
 ## License
 

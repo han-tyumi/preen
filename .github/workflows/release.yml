@@ -1,0 +1,30 @@
+name: Release
+
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@v5
+      - run: mise run check
+
+      # It fails when the tag isn't the version in build.zig.zon.
+      - run: mise run release -Dtag="$GITHUB_REF_NAME"
+      - uses: actions/attest@v4
+        with:
+          subject-checksums: zig-out/release/sha256sums.txt
+      - run: gh release create "$GITHUB_REF_NAME" zig-out/release/* --draft --verify-tag --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
