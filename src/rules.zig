@@ -19,6 +19,7 @@ const simpler_builtin = @import("rules/simpler_builtin.zig");
 const tests_last = @import("rules/tests_last.zig");
 const try_handler = @import("rules/try_handler.zig");
 const type_annotations = @import("rules/type_annotations.zig");
+const unit_arguments = @import("rules/unit_arguments.zig");
 const void_module = @import("rules/void_module.zig");
 const Source = @import("Source.zig");
 
@@ -38,6 +39,7 @@ pub const all = [_]*const Rule{
     &tests_last.rule,
     &try_handler.rule,
     &type_annotations.rule,
+    &unit_arguments.rule,
     &void_module.rule,
 };
 
