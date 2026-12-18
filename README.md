@@ -9,6 +9,14 @@ Roc's own documents ask for run by default, and a project turns the rest on by n
 
 There are no comments that silence it and no config file, as Roc has neither.
 
+```
+preen check src                     # every .roc file in src, against the default rules
+preen check --no-rule=<name> src    # without one of them
+```
+
+`preen rules` lists the rules, `preen explain <rule>` says why one is there, and `preen help` has the
+rest. It prints and exits as `roc check` does.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) to build it.
 
 ## License

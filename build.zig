@@ -2,8 +2,17 @@
 
 const std = @import("std");
 
+const package = @import("build.zig.zon");
+
 /// The parts of the Roc compiler preen reads Roc and prints reports with.
 const compiler_modules = [_][]const u8{ "base", "ctx", "parse", "reporting" };
+
+/// The version of Roc that preen reads, which its release's file is named after.
+const roc_version = version: {
+    const file = std.Io.Dir.path.basenamePosix(package.dependencies.roc.url);
+    const release = std.mem.cutPrefix(u8, file, "roc-source-").?;
+    break :version std.mem.cutSuffix(u8, release, ".tar.gz").?;
+};
 
 pub fn build(builder: *std.Build) void {
     const target = builder.standardTargetOptions(.{});
@@ -19,6 +28,11 @@ pub fn build(builder: *std.Build) void {
     });
     for (compiler_modules) |name| root.addImport(name, roc.module(name));
 
+    const versions = builder.addOptions();
+    versions.addOption([]const u8, "preen", package.version);
+    versions.addOption([]const u8, "roc", roc_version);
+    root.addOptions("versions", versions);
+
     // Roc's standard library, which no default rule may find anything in.
     root.addAnonymousImport("Builtin.roc", .{
         .root_source_file = roc.path("src/build/roc/Builtin.roc"),
@@ -29,7 +43,7 @@ pub fn build(builder: *std.Build) void {
 
     const run = builder.addRunArtifact(executable);
     run.addPassthruArgs();
-    builder.step("run", "Run preen: zig build run -- <path>...").dependOn(&run.step);
+    builder.step("run", "Run preen: zig build run -- check <path>...").dependOn(&run.step);
 
     const tests = builder.addTest(.{ .root_module = root });
     builder.step("test", "Run the tests").dependOn(&builder.addRunArtifact(tests).step);

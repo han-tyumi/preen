@@ -26,7 +26,10 @@ links, though preen uses none of them. After that a build takes seconds.
 preen is a Zig program built on the Roc compiler's own parser, which `build.zig.zon` pins as the
 `roc` package. `zig build` unpacks the compiler's source under `zig-pkg/`, where you can read it.
 
-- `src/main.zig` is the command line.
+- `src/main.zig` runs a command, and `src/arguments.zig` reads which one was asked for.
+- `src/discovery.zig` finds the files to check, and `src/check.zig` runs the rules over them.
+- `src/Printer.zig` prints findings, errors and the summary through the compiler's reports, and
+  `src/terminal.zig` decides on colors and width. `src/catalog.zig` prints the rules themselves.
 - `src/Source.zig` is one Roc file as the compiler's parser read it: its text, tokens and tree.
 - `src/Tree.zig` is every statement, expression, pattern and type annotation in a file, so a rule
   asks for the ones it's about. It's the only file that knows where the compiler keeps their children.

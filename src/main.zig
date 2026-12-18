@@ -1,56 +1,107 @@
-//! preen checks Roc files against a project's conventions.
-//!
-//! `preen <file>...` prints `file:line:column: message (rule)` for each finding.
+//! preen checks Roc files against a project's conventions. This is its command line, which runs,
+//! prints and exits as `roc`'s own does.
 
 const std = @import("std");
+const Allocator = std.mem.Allocator;
 
-const Rule = @import("Rule.zig");
+const versions = @import("versions");
+
+const arguments = @import("arguments.zig");
+const catalog = @import("catalog.zig");
+const check = @import("check.zig");
+const discovery = @import("discovery.zig");
+const Printer = @import("Printer.zig");
 const rules = @import("rules.zig");
-const Source = @import("Source.zig");
+const terminal = @import("terminal.zig");
 
-pub fn main(init: std.process.Init) !void {
+pub fn main(init: std.process.Init) !u8 {
     const arena = init.arena.allocator();
     const io = init.io;
+    const invocation = try arguments.parse(
+        arena,
+        (try init.minimal.args.toSlice(arena))[1..],
+        &rules.all,
+    );
 
-    var defaults: std.ArrayList(*const Rule) = .empty;
-    for (rules.all) |rule| {
-        if (rule.is_default) try defaults.append(arena, rule);
-    }
+    const console: terminal.Utf8Console = .init();
+    defer console.restore();
+    const options: terminal.Options = .{
+        .forbids_color = invocation.forbids_color,
+        .environment = init.environ_map,
+    };
 
-    var buffer: [4096]u8 = undefined;
-    var stdout = std.Io.File.stdout().writer(io, &buffer);
-    const output = &stdout.interface;
-    var finding_count: usize = 0;
-    for ((try init.minimal.args.toSlice(arena))[1..]) |path| {
-        const text = try std.Io.Dir.cwd().readFileAlloc(io, path, arena, .unlimited);
-        const source: Source = try .init(arena, path, text);
-        if (source.hasSyntaxErrors()) {
-            try output.print("{s}: this isn't Roc that `roc check` accepts\n", .{path});
-            try output.flush();
-            std.process.exit(1);
-        }
-        for (try rules.check(arena, &source, defaults.items)) |finding| {
-            const position = source.positionOf(finding.region);
-            try output.print("{s}:{d}:{d}: {s} ({s})\n", .{
-                path,
-                position.line,
-                position.column,
-                finding.message,
-                finding.rule.name,
-            });
-            finding_count += 1;
-        }
+    // Streaming, so that both can be sent to one file without writing over each other.
+    var output_buffer: [4096]u8 = undefined;
+    var output = std.Io.File.stdout().writerStreaming(io, &output_buffer);
+    const output_config = terminal.configFor(arena, io, .stdout(), options);
+    var report_buffer: [4096]u8 = undefined;
+    var reports = std.Io.File.stderr().writerStreaming(io, &report_buffer);
+    const report_config = terminal.configFor(arena, io, .stderr(), options);
+
+    const exit_code = try run(init, invocation.command, .{
+        .output = .{ .writer = &output.interface, .config = output_config },
+        .reports = .{ .writer = &reports.interface, .config = report_config },
+    });
+    try output.interface.flush();
+    try reports.interface.flush();
+    return exit_code;
+}
+
+/// Where to print: what was asked for goes to `output`, and what's wrong to `reports`.
+const Printers = struct { output: Printer, reports: Printer };
+
+fn run(init: std.process.Init, command: arguments.Command, printers: Printers) !u8 {
+    const arena = init.arena.allocator();
+    const output = printers.output.writer;
+    switch (command) {
+        .check => |requested| return checkPaths(init, requested, printers),
+        .rules => try catalog.list(output, &rules.all),
+        .explain => |rule| try catalog.explain(output, rule),
+        .version => try output.print("preen {s}, for Roc {s}\n", .{ versions.preen, versions.roc }),
+        .help => |text| try output.writeAll(text),
+        .problem => |problem| {
+            try printers.reports.printProblem(arena, problem);
+            return 1;
+        },
     }
-    try output.flush();
-    if (finding_count > 0) std.process.exit(2);
+    return 0;
+}
+
+fn checkPaths(init: std.process.Init, requested: arguments.Check, printers: Printers) !u8 {
+    const arena = init.arena.allocator();
+    const working_path = try std.process.currentPathAlloc(init.io, arena);
+    const found = try discovery.find(arena, init.io, requested.paths, .{
+        .working_folder = .cwd(),
+        .working_path = working_path,
+    });
+    const tally = try check.run(init.gpa, init.io, found, .{
+        .rules = requested.rules,
+        .printer = printers.reports,
+        .working_folder = .cwd(),
+    });
+
+    const only_path = try onlyPath(arena, requested.paths, working_path);
+    if (tally.isEmpty()) {
+        try printers.output.printNothingFound(found.files.len, only_path);
+    } else {
+        try printers.reports.printTally(tally, only_path);
+    }
+    return tally.exitCode();
+}
+
+/// The path that was asked for, for the summary to name, unless it's the working folder or one of
+/// several.
+fn onlyPath(
+    arena: Allocator,
+    paths: []const []const u8,
+    working_path: []const u8,
+) Allocator.Error!?[]const u8 {
+    if (paths.len != 1) return null;
+    const path = try discovery.tidyPath(arena, paths[0], working_path);
+    return if (std.mem.eql(u8, path, ".")) null else path;
 }
 
 test {
     std.testing.refAllDecls(@This());
-    _ = @import("arguments.zig");
-    _ = @import("discovery.zig");
-    _ = @import("Tally.zig");
-    _ = @import("Printer.zig");
-    _ = @import("terminal.zig");
     _ = @import("testing.zig");
 }
