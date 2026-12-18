@@ -16,7 +16,7 @@ pub const rule: Rule = .{
     .summary = "A default for an error is `value ?? default`, not `value.ok_or(default)`",
     .explanation =
     \\`??` gives what's in `Ok`, or the default, and only works the default out when there's an
-    \\error. `ok_or` always works it out, and hides that an error happened:
+    \\error. `ok_or` always works it out:
     \\
     \\    first = items.first() ?? 0         # This
     \\    first = items.first().ok_or(0)     # Not this
@@ -25,8 +25,7 @@ pub const rule: Rule = .{
     \\
     \\Nothing in a file says what type a value has, so every `.ok_or(…)` is taken for `Try`'s.
     ,
-    .origin = "Roc's langref, errors.md, Returning Errors Early, and `Builtin`'s doc comment on " ++
-        "`ok_or`",
+    .origin = "Roc's langref, errors.md, Using a Default Value, and operators.md, `??`",
     .is_default = true,
     .check = check,
 };
