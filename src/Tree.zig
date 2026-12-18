@@ -112,6 +112,38 @@ pub const Ancestors = struct {
     }
 };
 
+/// Goes through every function that has a type annotation at the top level or in a type's block.
+pub const Signatures = struct {
+    statements: Every(.statement),
+
+    pub const Signature = struct {
+        name: Ast.Token.Idx,
+        arguments: []const Ast.TypeAnno.Idx,
+    };
+
+    pub fn next(remaining: *Signatures) ?Signature {
+        const tree = remaining.statements.tree;
+        while (remaining.statements.next()) |statement| {
+            switch (statement.node.place) {
+                .top_level, .type_block => {},
+                .header, .block, .function_body => continue,
+            }
+            const annotation = switch (statement.value) {
+                .type_anno => |annotation| annotation,
+                else => continue,
+            };
+            switch (tree.typeWithoutParentheses(annotation.anno)) {
+                .@"fn" => |function| return .{
+                    .name = annotation.name,
+                    .arguments = tree.ast.store.typeAnnoSlice(function.args),
+                },
+                else => {},
+            }
+        }
+        return null;
+    }
+};
+
 /// Reads the tree of a file, which must outlive this one. A file with syntax errors has a tree
 /// too, with `malformed` nodes where the parser gave up.
 pub fn init(allocator: Allocator, ast: *const Ast) Allocator.Error!Tree {
@@ -135,6 +167,45 @@ pub fn parentOf(tree: *const Tree, node: Node) ?Node {
 
 pub fn ancestorsOf(tree: *const Tree, node: Node) Ancestors {
     return .{ .tree = tree, .node = node };
+}
+
+pub fn signatures(tree: *const Tree) Signatures {
+    return .{ .statements = tree.every(.statement) };
+}
+
+/// What a definition, a type or a type annotation names. Null for any other statement, and for a
+/// definition that takes a value apart.
+pub fn nameOf(tree: *const Tree, statement: Ast.Statement) ?Ast.Token.Idx {
+    switch (statement) {
+        .decl => |definition| return switch (tree.ast.store.getPattern(definition.pattern)) {
+            .ident => |identifier| identifier.ident_tok,
+            else => null,
+        },
+        .type_anno => |annotation| return annotation.name,
+        .type_decl => |declaration| {
+            if (tree.ast.store.getTypeHeader(declaration.header)) |header| {
+                return header.name;
+            } else |err| switch (err) {
+                // The name didn't parse.
+                error.MalformedNode => return null,
+            }
+        },
+        else => return null,
+    }
+}
+
+/// Whether `definition` is the value that `previous`, the statement before it, gives the type of.
+pub fn isAnnotatedBy(tree: *const Tree, definition: Ast.Statement, previous: Ast.Statement) bool {
+    if (definition != .decl or previous != .type_anno) return false;
+    const name = tree.nameOf(definition) orelse return false;
+    return std.mem.eql(u8, tree.ast.resolve(name), tree.ast.resolve(previous.type_anno.name));
+}
+
+/// A type without the parentheses around it, which only group it.
+pub fn typeWithoutParentheses(tree: *const Tree, annotation: Ast.TypeAnno.Idx) Ast.TypeAnno {
+    var inner = tree.ast.store.getTypeAnno(annotation);
+    while (inner == .parens) inner = tree.ast.store.getTypeAnno(inner.parens.anno);
+    return inner;
 }
 
 fn valueOf(
@@ -719,6 +790,94 @@ test "a node knows its text, its place and what it's in" {
         }
         try std.testing.expectEqualStrings(wanted.ancestors, found.written());
     }
+}
+
+test "a statement's name, and the annotation right before a definition" {
+    const text =
+        \\import Json
+        \\
+        \\Shape(item) : { level : item }
+        \\
+        \\first! : () => U64
+        \\first! = || 1
+        \\
+        \\second : U64
+        \\third = 3
+        \\
+        \\(left, right) = (1, 2)
+        \\
+        \\expect third == 3
+        \\
+    ;
+    const Expected = struct { name: []const u8, is_annotated: bool = false };
+    const expected = [_]Expected{
+        .{ .name = "nothing" },
+        .{ .name = "Shape" },
+        .{ .name = "first!" },
+        .{ .name = "first!", .is_annotated = true },
+        .{ .name = "second" },
+        .{ .name = "third" },
+        .{ .name = "nothing" },
+        .{ .name = "nothing" },
+    };
+    var source: Source = try .init(std.testing.allocator, "Example.roc", text);
+    defer source.deinit(std.testing.allocator);
+    try std.testing.expect(!source.hasSyntaxErrors());
+
+    const statements = source.ast.store.statementSlice(source.ast.store.getFile().statements);
+    try std.testing.expectEqual(expected.len, statements.len);
+    for (expected, statements, 0..) |wanted, index, position| {
+        const statement = source.ast.store.getStatement(index);
+        const name = source.tree.nameOf(statement);
+        try std.testing.expectEqualStrings(
+            wanted.name,
+            if (name) |token| source.ast.resolve(token) else "nothing",
+        );
+        if (position == 0) continue;
+        const previous = source.ast.store.getStatement(statements[position - 1]);
+        const is_annotated = source.tree.isAnnotatedBy(statement, previous);
+        try std.testing.expectEqual(wanted.is_annotated, is_annotated);
+    }
+}
+
+test "signatures are the annotated functions at the top level and in types' blocks" {
+    const text =
+        \\count : U64
+        \\count = 1
+        \\
+        \\none : () -> U64
+        \\
+        \\grouped : ((U64, (U64, U64) => U64))
+        \\
+        \\Module :: [].{
+        \\    Inner :: [].{
+        \\        member : U64 -> (U64, U64 -> U64)
+        \\        member = |number| {
+        \\            local : U64 -> U64
+        \\            local = |other| other + number
+        \\            local
+        \\        }
+        \\    }
+        \\}
+        \\
+    ;
+    const Expected = struct { name: []const u8, argument_count: usize };
+    const expected = [_]Expected{
+        .{ .name = "none", .argument_count = 0 },
+        .{ .name = "grouped", .argument_count = 2 },
+        .{ .name = "member", .argument_count = 1 },
+    };
+    var source: Source = try .init(std.testing.allocator, "Example.roc", text);
+    defer source.deinit(std.testing.allocator);
+    try std.testing.expect(!source.hasSyntaxErrors());
+
+    var found = source.tree.signatures();
+    for (expected) |wanted| {
+        const signature = found.next().?;
+        try std.testing.expectEqualStrings(wanted.name, source.ast.resolve(signature.name));
+        try std.testing.expectEqual(wanted.argument_count, signature.arguments.len);
+    }
+    try std.testing.expectEqual(null, found.next());
 }
 
 test "a file with syntax errors has a tree too" {
