@@ -201,9 +201,20 @@ fn asMethod(
     const value = Call.regionOf(source, call.value);
     const edits = try pass.arena.dupe(Finding.Edit, &.{
         .{ .region = .{ .start = call.node.region.start, .end = value.start }, .replacement = "" },
-        if (call.others.len > 0) .{
-            .region = .{ .start = value.end, .end = Call.regionOf(source, call.others[0]).start },
-            .replacement = try pass.arena.print(".{s}(", .{call.name}),
+        if (call.others.len > 0) others: {
+            const next = Call.regionOf(source, call.others[0]).start;
+            const until_next = source.text[value.end.offset..next.offset];
+
+            // The next argument stays on a line of its own, as `roc fmt` lays out a call that
+            // takes more than one line.
+            const line_break = if (std.mem.findScalar(u8, until_next, '\n')) |newline|
+                until_next[newline..]
+            else
+                "";
+            break :others .{
+                .region = .{ .start = value.end, .end = next },
+                .replacement = try pass.arena.print(".{s}({s}", .{ call.name, line_break }),
+            };
         } else .{
             .region = .{ .start = value.end, .end = call.node.region.end },
             .replacement = try pass.arena.print(".{s}()", .{call.name}),
@@ -375,7 +386,8 @@ test "the edit calls the function on a value whose type the file says" {
         \\    texts = ["a".concat(text), "a ${text}".trim(), 5.U64.to_str()]
         \\    piped = items.map(|item| text.concat(item))
         \\    counted = items.len()
-        \\    items.map2(texts,
+        \\    items.map2(
+        \\        texts,
         \\        |item, other| item.concat(other),
         \\    ).concat(piped).take_first(size.len() + counted)
         \\}
