@@ -94,17 +94,11 @@ const Straggler = struct {
     reason: []const u8,
 };
 
-const stragglers = [_]Straggler{ .{
+const stragglers = [_]Straggler{.{
     .rule = "default-operator",
     .line_has = ".ok_or(\"\")",
-    .reason = "`Builtin` has no `??` anywhere, while Roc's langref gives a default with `??` " ++
-        "and Roc's tests use it about ten times as often as `ok_or`.",
-}, .{
-    .rule = "unit-arguments",
-    .line_has = "invalid_json",
-    .reason = "Roc's authors moved their own tests from `{}` to `()` after 0.1.0, and every " ++
-        "other function in `Builtin` already has no arguments.",
-} };
+    .reason = "`Builtin` has no `??` anywhere, while Roc's langref gives a default with `??`.",
+}};
 
 fn stragglerFor(source: *const Source, finding: Finding) ?usize {
     const text = source.text;

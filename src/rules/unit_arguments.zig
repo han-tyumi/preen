@@ -33,9 +33,9 @@ pub const rule: Rule = .{
     \\
     \\Roc 0.1.0 still suggests `|{}|` for a value that's used at many types. `||` works there too.
     ,
-    .origin = "Roc's `Builtin`, in every function but one, and Roc's own tests, which its " ++
-        "authors moved to this form in December 2026",
-    .is_default = true,
+    .origin = "A project's own choice. Roc's `Builtin` writes every function but one this way, " ++
+        "and its langref writes both",
+    .is_default = false,
     .check = check,
 };
 

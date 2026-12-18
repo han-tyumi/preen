@@ -51,16 +51,16 @@ Source: **Ours**. Flags in `kebab-case` are as the `roc` command line has them.
 
 ### A default rule is one Roc's own documents ask for
 
-A rule runs by default only when Roc's langref or Roc's own code asks for what it checks.
-Everything else is turned on by name, by the project that wants it.
+A rule runs by default only when Roc's langref asks for what it checks. Everything else is turned
+on by name, by the project that wants it.
 
-Roc is young, and its own code has more than one form for some things. The newer one wins: what
-its authors wrote last, by the date of the commit. The rule's origin names
-that source. When neither form is clearly the newer one, or Roc's documents allow both, the rule
-isn't a default.
+Roc is young, and has more than one way to write some things. Where it added a form for a job that
+a function did before, as `??` for `ok_or`, the langref's section on that job shows which to
+write, and the rule follows it. Where the langref writes both, as it does for calling a method and
+for a function with no arguments, the rule isn't a default.
 
 A default rule finds nothing in `Builtin.roc`, apart from the places that `src/rules.zig` lists,
-each with the reason Roc has moved on from what's there.
+each with its reason.
 
 Source: **Ours**. A default has to be right for every project,
 and the standard library is the most Roc there is by Roc's own authors. **Checked** against
@@ -107,7 +107,7 @@ A finding's message names the thing in backticks and says what it is and what to
 line, with no full stop. It doesn't say "should", "please" or "consider".
 
 ```
-`Util` only holds functions, so it's `Util :: [].{`   This
+`Util` has no data in it, so it's `Util :: [].{`   This
 Util should be an opaque type.   Not this
 ```
 
@@ -132,7 +132,7 @@ try expectFindings(&rule,
     \\}
     \\
 ,
-    \\1:6: `Util` only holds functions, so it's `Util :: [].{`
+    \\1:6: `Util` has no data in it, so it's `Util :: [].{`
     \\
 );
 ```

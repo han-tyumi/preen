@@ -10,6 +10,6 @@ all of it applies to you.
   `src/parse/AST.zig`. The langref isn't in the package: read it at
   <https://github.com/roc-lang/roc/tree/0.1.0/docs/langref>.
 - Zig 0.17 changed a lot too. Trust the standard library in `mise where zig`, under `lib/std/`.
-- A rule that finds something in Roc's own `Builtin.roc` is wrong, or isn't a default, unless Roc
-  has moved on from what it found: see [STYLE.md](STYLE.md) › Rules.
+- A rule that finds something in Roc's own `Builtin.roc` is wrong, or isn't a default, unless
+  `src/rules.zig` lists the place with a reason: see [STYLE.md](STYLE.md) › Rules.
 - Nothing is published from here without the owner's say: no pushes, issues or posts.
