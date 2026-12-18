@@ -9,6 +9,7 @@ const argument_count = @import("rules/argument_count.zig");
 const comment_blank_line = @import("rules/comment_blank_line.zig");
 const comment_full_stop = @import("rules/comment_full_stop.zig");
 const doc_comments = @import("rules/doc_comments.zig");
+const import_order = @import("rules/import_order.zig");
 const line_length = @import("rules/line_length.zig");
 const not_parentheses = @import("rules/not_parentheses.zig");
 const one_letter_names = @import("rules/one_letter_names.zig");
@@ -24,6 +25,7 @@ pub const all = [_]*const Rule{
     &comment_blank_line.rule,
     &comment_full_stop.rule,
     &doc_comments.rule,
+    &import_order.rule,
     &line_length.rule,
     &not_parentheses.rule,
     &one_letter_names.rule,
