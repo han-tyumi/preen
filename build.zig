@@ -16,6 +16,30 @@ const roc_version = version: {
     break :version std.mem.cutSuffix(u8, release, ".tar.gz").?;
 };
 
+/// The systems a release is for, named as Roc names its own.
+const release_systems = [_]struct { name: []const u8, target: std.Target.Query }{
+    .{
+        .name = "linux_arm64",
+        .target = .{ .cpu_arch = .aarch64, .os_tag = .linux, .abi = .musl },
+    },
+    .{
+        .name = "linux_x86_64",
+        .target = .{ .cpu_arch = .x86_64, .os_tag = .linux, .abi = .musl },
+    },
+    .{
+        .name = "macos_apple_silicon",
+        .target = .{ .cpu_arch = .aarch64, .os_tag = .macos },
+    },
+    .{
+        .name = "macos_x86_64",
+        .target = .{ .cpu_arch = .x86_64, .os_tag = .macos },
+    },
+    .{
+        .name = "windows_x86_64",
+        .target = .{ .cpu_arch = .x86_64, .os_tag = .windows, .abi = .gnu },
+    },
+};
+
 pub fn build(builder: *std.Build) void {
     const target = builder.standardTargetOptions(.{});
     const optimize = builder.standardOptimizeOption(.{});
@@ -37,6 +61,21 @@ pub fn build(builder: *std.Build) void {
         test_step.dependOn(addProgram(builder, executable, program));
     }
     test_step.dependOn(addVersionsTest(builder, executable));
+
+    const packer = createTool(builder, "release.zig");
+    const packer_tests = builder.addTest(.{ .name = "release", .root_module = packer });
+    test_step.dependOn(&builder.addRunArtifact(packer_tests).step);
+
+    const release_step = builder.step("release", "Pack preen for every system");
+    const tag = builder.option([]const u8, "tag", "The tag to release, which must be the version");
+    if (tag) |name| if (!std.mem.eql(u8, name, package.version)) {
+        release_step.dependOn(&builder.addFail(builder.fmt(
+            "the tag is {s}, but the version in build.zig.zon is {s}",
+            .{ name, package.version },
+        )).step);
+        return;
+    };
+    release_step.dependOn(addRelease(builder, roc, packer));
 }
 
 /// Creates the module that preen's program and its tests are built from.
@@ -46,13 +85,16 @@ fn createRoot(
     options: struct {
         target: std.Build.ResolvedTarget,
         optimize: std.lang.Optimize,
+        strip: ?bool = null,
     },
 ) *std.Build.Module {
-    // The compiler's modules need libc.
+    // The compiler's modules need libc. They're built for the target of the module that imports
+    // them, whichever one their package was asked for.
     const root = builder.createModule(.{
         .root_source_file = builder.path("src/main.zig"),
         .target = options.target,
         .optimize = options.optimize,
+        .strip = options.strip,
         .link_libc = true,
     });
     for (compiler_modules) |name| root.addImport(name, roc.module(name));
@@ -86,6 +128,56 @@ fn createTool(builder: *std.Build, path: []const u8) *std.Build.Module {
         .root_source_file = builder.path(path),
         .target = builder.graph.host,
     });
+}
+
+/// Builds preen for every system, and packs an archive for each into `zig-out/release`.
+fn addRelease(
+    builder: *std.Build,
+    roc: *std.Build.Dependency,
+    packer: *std.Build.Module,
+) *std.Build.Step {
+    const pack = builder.addRunArtifact(builder.addExecutable(.{
+        .name = "release",
+        .root_module = packer,
+    }));
+    const archives = pack.addOutputDirectoryArg("release");
+    pack.addArg(package.version);
+    pack.addFileArg(builder.path("LICENSE"));
+    pack.addFileArg(builder.path("legal_details"));
+
+    // The compiler's own check that nothing of the machine it's built on is in a program.
+    const path_checker = builder.addExecutable(.{
+        .name = "build_path_check",
+        .root_module = builder.createModule(.{
+            .root_source_file = roc.path("src/build/build_path_check.zig"),
+            .target = builder.graph.host,
+        }),
+    });
+    for (release_systems) |system| {
+        const executable = builder.addExecutable(.{
+            .name = "preen",
+            .root_module = createRoot(builder, roc, .{
+                .target = builder.resolveTargetQuery(system.target),
+                .optimize = .safe,
+                .strip = true,
+            }),
+        });
+        pack.addArg(system.name);
+        pack.addArtifactArg(executable);
+
+        const path_check = builder.addRunArtifact(path_checker);
+        path_check.setName(builder.fmt("build paths: {s}", .{system.name}));
+        _ = path_check.addOutputFileArg("checked");
+        path_check.addArtifactArg(executable);
+        path_check.addDirectoryArg(builder.path("."));
+        path_check.addArg(builder.graph.zig_exe);
+        pack.step.dependOn(&path_check.step);
+    }
+    return &builder.addInstallDirectory(.{
+        .source_dir = archives,
+        .install_dir = .prefix,
+        .install_subdir = "release",
+    }).step;
 }
 
 /// Runs the built preen, and compares its exit code and everything it prints.

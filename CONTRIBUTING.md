@@ -9,11 +9,12 @@ mise install
 mise run setup
 ```
 
-| Command           | What it does                                                    |
-| ----------------- | --------------------------------------------------------------- |
-| `mise run check`  | Runs every check CI does: formatting, spelling, lints and tests |
-| `mise run format` | Formats everything                                              |
-| `mise run build`  | Builds `preen` into `zig-out/bin`                               |
+| Command            | What it does                                                    |
+| ------------------ | --------------------------------------------------------------- |
+| `mise run check`   | Runs every check CI does: formatting, spelling, lints and tests |
+| `mise run format`  | Formats everything                                              |
+| `mise run build`   | Builds `preen` into `zig-out/bin`                               |
+| `mise run release` | Packs `preen` for every system into `zig-out/release`           |
 
 `mise run setup` adds Git hooks that format what you commit, check its message, and run the checks
 before a push.
@@ -52,6 +53,7 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `tests/streams.zig` runs the built `preen` where output can be lost: a shared file and a full pipe.
 - `tests/versions.zig` checks that `mise.toml`, `build.zig.zon` and `preen version` name the same
   versions.
+- `release.zig` packs the archives of a release, and writes their checksums.
 
 ## Why it's built this way
 

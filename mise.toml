@@ -20,10 +20,14 @@ run = "lefthook install"
 description = "Build preen into zig-out/bin"
 run = "zig build -Doptimize=ReleaseSafe"
 
+[tasks.release]
+description = "Pack preen for every system into zig-out/release"
+run = "zig build release"
+
 [tasks.format]
 description = "Format everything"
 run = [
-  "zig fmt build.zig build.zig.zon src tests",
+  "zig fmt build.zig build.zig.zon release.zig src tests",
   "roc fmt tests/fixtures/shop tests/fixes/before tests/fixes/after",
   "dprint fmt",
 ]
@@ -33,7 +37,7 @@ description = "Run every check that CI runs"
 depends = ["check:*"]
 
 [tasks."check:format"]
-run = ["zig fmt --check --ast-check build.zig build.zig.zon src tests", "dprint check"]
+run = ["zig fmt --check --ast-check build.zig build.zig.zon release.zig src tests", "dprint check"]
 
 [tasks."check:lint"]
 run = ["typos", "actionlint"]

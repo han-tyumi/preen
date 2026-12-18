@@ -1,3 +1,7 @@
 [files]
 # Licenses are kept word for word.
 extend-exclude = ["legal_details"]
+
+[default.extend-words]
+# Zig's name for its deflate code.
+flate = "flate"
