@@ -6,6 +6,7 @@ Arguments:
   [PATH]...  A file to check, or a folder to check every .roc file in [default: .]
 
 Options:
+      --fix             Make the edits that findings have, then check what's left
       --rule=<name>     Turn on a rule that doesn't run by default; repeatable
       --no-rule=<name>  Turn off a rule that runs by default; repeatable
       --no-color        Do not use ANSI escape codes in CLI output
@@ -13,4 +14,5 @@ Options:
   -h, --help            Print help
 
 The exit code is 0 when nothing is found, 2 when something is, and 1 when a file can't be read
-or has syntax errors. Run `preen rules` to see the rules.
+or has syntax errors. With --fix, that's after fixing, and 1 when a file can't be fixed too.
+Run `preen rules` to see the rules.

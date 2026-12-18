@@ -1,0 +1,18 @@
+── ✗ could not write file ──────────────────────────────────────────────────────
+
+I could not write the file Stash.roc.
+
+I did get the following error: AccessDenied
+The file is as it was. Make sure it can be written.
+
+── ● void-module ───────────────────────────────────────────────── Stash.roc:1:7
+
+`Stash` only holds functions, so it's `Stash :: [].{`.
+
+Stash := [].{
+      ^^
+
+`--fix` mends this, without changing what the code does.
+
+── 1 error and 1 finding ───────────────────────────────────────────── Stash.roc
+

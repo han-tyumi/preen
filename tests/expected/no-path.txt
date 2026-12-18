@@ -39,7 +39,7 @@ I reached the end of the file before this construct was complete.
 Price := [].{
       ^^
 
-This has a safe fix: one that doesn't change what the code does.
+`--fix` mends this, without changing what the code does.
 
 ── ● void-module ───────────────────────────────── shop/discounts/Season.roc:1:8
 
@@ -48,7 +48,7 @@ This has a safe fix: one that doesn't change what the code does.
 Season := [].{
        ^^
 
-This has a safe fix: one that doesn't change what the code does.
+`--fix` mends this, without changing what the code does.
 
 ── 2 errors and 2 findings ─────────────────────────────────────────────────────
 

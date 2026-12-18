@@ -1,0 +1,3 @@
+Made 2 fixes in Bag.roc
+Made 6 fixes in Gear.roc
+Made 1 fix in Stash.roc

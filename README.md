@@ -12,6 +12,7 @@ There are no comments that silence it and no config file, as Roc has neither.
 ```
 preen check src                     # every .roc file in src, against the default rules
 preen check --no-rule=<name> src    # without one of them
+preen check --fix src               # mend what can be, and show what's left
 ```
 
 `preen rules` lists the rules, `preen explain <rule>` says why one is there, and `preen help` has the

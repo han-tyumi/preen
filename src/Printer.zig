@@ -12,6 +12,7 @@ const Report = reporting.Report;
 const arguments = @import("arguments.zig");
 const discovery = @import("discovery.zig");
 const Finding = @import("Finding.zig");
+const fix = @import("fix.zig");
 const Rule = @import("Rule.zig");
 const Source = @import("Source.zig");
 const Tally = @import("Tally.zig");
@@ -48,7 +49,7 @@ pub fn printFinding(
     );
     if (finding.edits.len > 0) {
         try report.document.addReflowingText(
-            "This has a safe fix: one that doesn't change what the code does.",
+            "`--fix` mends this, without changing what the code does.",
         );
     }
     try printer.printReport(&report, source.path);
@@ -114,6 +115,72 @@ pub fn printUnreadable(
         );
     }
     try printer.printReport(&report, unreadable.path);
+}
+
+pub const Unwritable = struct { path: []const u8, reason: anyerror };
+
+/// Prints why a file that was mended couldn't be written.
+pub fn printUnwritable(
+    printer: Printer,
+    arena: Allocator,
+    unwritable: Unwritable,
+) Error!void {
+    var report: Report = try .initWithPath(
+        arena,
+        "Could Not Write File",
+        "I could not write the file ",
+        unwritable.path,
+        ".",
+        .fatal,
+    );
+    try report.document.addText("I did get the following error: ");
+    try report.addErrorMessage(@errorName(unwritable.reason));
+    try report.document.addText("The file is as it was. Make sure it can be written.");
+    try printer.printReport(&report, unwritable.path);
+}
+
+pub const Unfixable = struct {
+    path: []const u8,
+    problem: fix.Problem,
+
+    /// Whether any fixes were made before the problem.
+    is_changed: bool,
+};
+
+/// Prints which rules kept a file from being mended to the end, and what that leaves the file as.
+pub fn printUnfixable(printer: Printer, arena: Allocator, unfixable: Unfixable) Error!void {
+    var report: Report = try .initWithPath(
+        arena,
+        "Could Not Fix File",
+        "I could not finish fixing the file ",
+        unfixable.path,
+        ".",
+        .fatal,
+    );
+    try report.document.addReflowingText(switch (unfixable.problem.kind) {
+        .broken_edit => "An edit isn't of whole characters in the file, or overlaps another. " ++
+            "It's from the rule:",
+        .syntax_errors => "It had syntax errors after the edits of:",
+        .unsettled => std.fmt.comptimePrint(
+            "After {d} passes, there were still edits to make from:",
+            .{fix.pass_limit},
+        ),
+    });
+    try report.document.addLineBreaks(2);
+    for (unfixable.problem.rules) |rule| {
+        try report.document.addText("    ");
+        try report.document.addAnnotated(rule.name, .emphasized);
+        try report.document.addLineBreak();
+    }
+    try report.document.addLineBreak();
+    try report.document.addReflowingText(
+        "This is a bug in preen, and not in your code. ",
+    );
+    try report.document.addReflowingText(if (unfixable.is_changed)
+        "The file has the fixes that were made before it."
+    else
+        "The file is as it was.");
+    try printer.printReport(&report, unfixable.path);
 }
 
 /// Prints what's wrong with the command line.
@@ -207,6 +274,20 @@ pub fn printTally(printer: Printer, tally: Tally, path: ?[]const u8) Error!void 
         try base.bidi.writeVisible(writer, shown);
     }
     try writer.print("{s}\n\n", .{palette.reset});
+}
+
+pub const Fixed = struct { path: []const u8, fix_count: usize };
+
+/// Prints how many fixes a file was written with.
+pub fn printFixed(printer: Printer, fixed: Fixed) Error!void {
+    const palette = reporting.ColorUtils.getPaletteForConfig(printer.config);
+    var count_buffer: [32]u8 = undefined;
+    const ending = if (fixed.fix_count == 1) "" else "es";
+    const count = std.mem.print(&count_buffer, "{d} fix{s}", .{ fixed.fix_count, ending }) catch
+        unreachable; // The longest number and the rest come to 26 bytes.
+    try printer.writer.print("{s}Made {s}{s} in ", .{ palette.success, count, palette.reset });
+    try base.bidi.writeVisible(printer.writer, fixed.path);
+    try printer.writer.writeByte('\n');
 }
 
 /// Prints that nothing was found, and in how many files, so that a path with no Roc in it shows.
@@ -376,8 +457,8 @@ test "a finding that has edits says it can be fixed" {
         \\Util := [].{}
         \\     ^^
         \\
-        \\This has a safe fix: one that
-        \\doesn't change what the code does.
+        \\`--fix` mends this, without
+        \\changing what the code does.
         \\
         \\
     , recorder.output.written());
@@ -463,6 +544,116 @@ test "a file or folder that can't be read is named, with the reason" {
         \\
         \\
     , recorder.output.written());
+}
+
+test "a file that can't be written is named, with the reason" {
+    var recorder: Recorder = .init();
+    defer recorder.deinit();
+    try recorder.printer().printUnwritable(
+        recorder.arena.allocator(),
+        .{ .path = "a.roc", .reason = error.NoSpaceLeft },
+    );
+    try std.testing.expectEqualStrings(
+        \\── ✗ could not write file ──────────
+        \\
+        \\I could not write the file a.roc.
+        \\
+        \\I did get the following error:
+        \\NoSpaceLeft
+        \\The file is as it was. Make sure it
+        \\can be written.
+        \\
+        \\
+    , recorder.output.written());
+}
+
+fn expectUnfixable(unfixable: Unfixable, expected: []const u8) !void {
+    var recorder: Recorder = .init();
+    defer recorder.deinit();
+    try recorder.printer().printUnfixable(recorder.arena.allocator(), unfixable);
+    try std.testing.expectEqualStrings(expected, recorder.output.written());
+}
+
+test "a file that can't be fixed is named, with the rules and what it's left as" {
+    var other_rule = example_rule;
+    other_rule.name = "import-order";
+    const both = [_]*const Rule{ &other_rule, &example_rule };
+    try expectUnfixable(.{
+        .path = "a.roc",
+        .problem = .{ .kind = .syntax_errors, .rules = &both },
+        .is_changed = false,
+    },
+        \\── ✗ could not fix file ────────────
+        \\
+        \\I could not finish fixing the file
+        \\a.roc.
+        \\
+        \\It had syntax errors after the
+        \\edits of:
+        \\
+        \\    import-order
+        \\    void-module
+        \\
+        \\This is a bug in preen, and not in
+        \\your code. The file is as it was.
+        \\
+        \\
+    );
+    try expectUnfixable(.{
+        .path = "a.roc",
+        .problem = .{ .kind = .unsettled, .rules = both[0..1] },
+        .is_changed = true,
+    },
+        \\── ✗ could not fix file ────────────
+        \\
+        \\I could not finish fixing the file
+        \\a.roc.
+        \\
+        \\After 10 passes, there were still
+        \\edits to make from:
+        \\
+        \\    import-order
+        \\
+        \\This is a bug in preen, and not in
+        \\your code. The file has the fixes
+        \\that were made before it.
+        \\
+        \\
+    );
+    try expectUnfixable(.{
+        .path = "a.roc",
+        .problem = .{ .kind = .broken_edit, .rules = both[0..1] },
+        .is_changed = false,
+    },
+        \\── ✗ could not fix file ────────────
+        \\
+        \\I could not finish fixing the file
+        \\a.roc.
+        \\
+        \\An edit isn't of whole characters
+        \\in the file, or overlaps another.
+        \\It's from the rule:
+        \\
+        \\    import-order
+        \\
+        \\This is a bug in preen, and not in
+        \\your code. The file is as it was.
+        \\
+        \\
+    );
+}
+
+test "a fixed file is named, with how many fixes it got" {
+    var recorder: Recorder = .init();
+    defer recorder.deinit();
+    const printer = recorder.printer();
+    try printer.printFixed(.{ .path = "a.roc", .fix_count = 1 });
+    try printer.printFixed(.{ .path = "b\u{202E}.roc", .fix_count = 12 });
+    try std.testing.expectStringStartsWith(
+        recorder.output.written(),
+        "Made 1 fix in a.roc\nMade 12 fixes in b",
+    );
+    try std.testing.expect(std.mem.find(u8, recorder.output.written(), "\u{202E}") == null);
 }
 
 fn expectProblem(problem: arguments.Problem, expected: []const u8) !void {

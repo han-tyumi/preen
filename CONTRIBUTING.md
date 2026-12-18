@@ -28,6 +28,8 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 
 - `src/main.zig` runs a command, and `src/arguments.zig` reads which one was asked for.
 - `src/discovery.zig` finds the files to check, and `src/check.zig` runs the rules over them.
+- `src/fix.zig` mends a file a pass at a time, `src/edits.zig` makes the edits of one pass, and
+  `src/files.zig` writes what comes out.
 - `src/Printer.zig` prints findings, errors and the summary through the compiler's reports, and
   `src/terminal.zig` decides on colors and width. `src/catalog.zig` prints the rules themselves.
 - `src/Source.zig` is one Roc file as the compiler's parser read it: its text, tokens and tree.
@@ -44,6 +46,8 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `src/testing.zig` is what rules' tests share.
 - `tests/command_line.zig` is what the built `preen` is run with in tests, over the Roc files in
   `tests/fixtures`. What each run must print is in `tests/expected`.
+- `tests/fixes.zig` runs `preen check --fix` over copies of `tests/fixes/before`, which must become
+  `tests/fixes/after`. `tests/Runner.zig` is what it and the next one run `preen` with.
 - `tests/streams.zig` runs the built `preen` where output can be lost: a shared file and a full pipe.
 
 ## Why it's built this way

@@ -24,7 +24,7 @@ run = "zig build -Doptimize=ReleaseSafe"
 description = "Format everything"
 run = [
   "zig fmt build.zig build.zig.zon src tests",
-  "roc fmt tests/fixtures/shop",
+  "roc fmt tests/fixtures/shop tests/fixes/before tests/fixes/after",
   "dprint fmt",
 ]
 
@@ -43,7 +43,7 @@ run = "ziglint"
 
 [tasks."check:fixtures"]
 description = "Check that the Roc the tests read is formatted, apart from what's meant to be broken"
-run = "roc fmt --check tests/fixtures/shop"
+run = "roc fmt --check tests/fixtures/shop tests/fixes/before tests/fixes/after"
 
 [tasks."check:zig"]
 run = "zig build test"

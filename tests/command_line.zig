@@ -21,8 +21,8 @@ pub const color_variables = [_][]const u8{
     "ROC_HIGH_CONTRAST",
 };
 
-/// The programs in `tests` that run preen where a case can't.
-pub const programs = [_][]const u8{"streams"};
+/// The programs in `tests` that run preen where a case can't, such as over files it changes.
+pub const programs = [_][]const u8{ "fixes", "streams" };
 
 pub const cases = [_]Case{
     .{

@@ -74,12 +74,20 @@ fn checkPaths(init: std.process.Init, requested: arguments.Check, printers: Prin
         .working_folder = .cwd(),
         .working_path = working_path,
     });
-    const tally = try check.run(init.gpa, init.io, found, .{
+    const outcome = try check.run(init.gpa, init.io, found, .{
         .rules = requested.rules,
+        .fixes = requested.fixes,
         .printer = printers.reports,
         .working_folder = .cwd(),
     });
+    defer init.gpa.free(outcome.fixed);
 
+    // Both can be shown in one terminal, where fixes are part of the summary.
+    try printers.reports.writer.flush();
+    for (outcome.fixed) |fixed| try printers.output.printFixed(fixed);
+    try printers.output.writer.flush();
+
+    const tally = outcome.tally;
     const only_path = try onlyPath(arena, requested.paths, working_path);
     if (tally.isEmpty()) {
         try printers.output.printNothingFound(found.files.len, only_path);
@@ -103,6 +111,5 @@ fn onlyPath(
 
 test {
     std.testing.refAllDecls(@This());
-    _ = @import("fix.zig");
     _ = @import("testing.zig");
 }

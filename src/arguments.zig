@@ -31,6 +31,9 @@ pub const Check = struct {
     /// Files and folders, as they were written. Never empty.
     paths: []const []const u8,
     rules: []const *const Rule,
+
+    /// Whether `--fix` was given.
+    fixes: bool = false,
 };
 
 pub const Problem = union(enum) {
@@ -79,6 +82,7 @@ const check_help =
     \\  [PATH]...  A file to check, or a folder to check every .roc file in [default: .]
     \\
     \\Options:
+    \\      --fix             Make the edits that findings have, then check what's left
     \\      --rule=<name>     Turn on a rule that doesn't run by default; repeatable
     \\      --no-rule=<name>  Turn off a rule that runs by default; repeatable
     \\      --no-color        Do not use ANSI escape codes in CLI output
@@ -86,7 +90,8 @@ const check_help =
     \\  -h, --help            Print help
     \\
     \\The exit code is 0 when nothing is found, 2 when something is, and 1 when a file can't be read
-    \\or has syntax errors. Run `preen rules` to see the rules.
+    \\or has syntax errors. With --fix, that's after fixing, and 1 when a file can't be fixed too.
+    \\Run `preen rules` to see the rules.
     \\
 ;
 
@@ -134,7 +139,7 @@ const command_names = names: {
 };
 const common_flags = [_][]const u8{ "--help", "--no-color" };
 const main_flags = common_flags ++ [_][]const u8{"--version"};
-const check_flags = common_flags ++ [_][]const u8{ "--rule", "--no-rule" };
+const check_flags = common_flags ++ [_][]const u8{ "--fix", "--rule", "--no-rule" };
 
 /// Reads the arguments after the program's name. `known_rules` are the ones that can be named.
 pub fn parse(
@@ -175,6 +180,7 @@ const Parser = struct {
 
         var operands: std.ArrayList([]const u8) = .empty;
         var has_flags_ended = false;
+        var fixes = false;
         for (arguments) |argument| {
             if (has_flags_ended or !isFlag(argument)) {
                 try operands.append(parser.arena, argument);
@@ -184,6 +190,8 @@ const Parser = struct {
                 continue;
             } else if (name == .check and std.mem.eql(u8, argument, "--")) {
                 has_flags_ended = true;
+            } else if (name == .check and std.mem.eql(u8, argument, "--fix")) {
+                fixes = true;
             } else if (if (name == .check) RuleFlag.parse(argument) else null) |flag| {
                 const rule_name = flag.rule_name orelse
                     return .{ .problem = .{ .missing_flag_value = flag.name } };
@@ -194,10 +202,17 @@ const Parser = struct {
                 return parser.unknownFlag(name, argument);
             }
         }
-        return parser.commandOf(name, .{ .operands = operands.items, .is_on = is_on });
+        return parser.commandOf(
+            name,
+            .{ .operands = operands.items, .is_on = is_on, .fixes = fixes },
+        );
     }
 
-    const Parts = struct { operands: []const []const u8, is_on: []const bool };
+    const Parts = struct {
+        operands: []const []const u8,
+        is_on: []const bool,
+        fixes: bool,
+    };
 
     fn commandOf(parser: *Parser, name: Name, parts: Parts) Allocator.Error!Command {
         const operand_limit: usize = switch (name) {
@@ -215,6 +230,7 @@ const Parser = struct {
             .check => return .{ .check = .{
                 .paths = if (operand == null) &.{"."} else parts.operands,
                 .rules = try parser.rulesThatAreOn(parts.is_on),
+                .fixes = parts.fixes,
             } },
             .rules => return .rules,
             .explain => {
@@ -391,6 +407,31 @@ test "rules are turned on and off by name, and the last flag for a rule decides"
     try expectCommand(
         .{ .check = .{ .paths = &.{"."}, .rules = only_defaults } },
         &.{ "check", "--rule=import-order", "--no-rule=import-order", "--rule=void-module" },
+    );
+}
+
+test "only check fixes, and only when it's asked to" {
+    try expectCommand(
+        .{ .check = .{ .paths = &.{"src"}, .rules = only_defaults, .fixes = true } },
+        &.{ "check", "--fix", "src" },
+    );
+    try expectCommand(
+        .{ .check = .{ .paths = &.{"--fix"}, .rules = only_defaults, .fixes = false } },
+        &.{ "check", "--", "--fix" },
+    );
+    try expectProblem(
+        .{ .unknown_flag = .{
+            .command = .rules,
+            .flag = .{ .written = "--fix", .closest = null },
+        } },
+        &.{ "rules", "--fix" },
+    );
+    try expectProblem(
+        .{ .unknown_flag = .{
+            .command = .check,
+            .flag = .{ .written = "--fixes", .closest = "--fix" },
+        } },
+        &.{ "check", "--fixes" },
     );
 }
 

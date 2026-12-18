@@ -11,7 +11,7 @@ Make sure the file exists and you do not have any typos in its name or path.
 Price := [].{
       ^^
 
-This has a safe fix: one that doesn't change what the code does.
+`--fix` mends this, without changing what the code does.
 
 ── 1 error and 1 finding ───────────────────────────────────────────────────────
 
