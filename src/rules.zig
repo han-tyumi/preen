@@ -5,6 +5,7 @@ const Allocator = std.mem.Allocator;
 
 const Finding = @import("Finding.zig");
 const Rule = @import("Rule.zig");
+const argument_count = @import("rules/argument_count.zig");
 const comment_blank_line = @import("rules/comment_blank_line.zig");
 const comment_full_stop = @import("rules/comment_full_stop.zig");
 const doc_comments = @import("rules/doc_comments.zig");
@@ -17,6 +18,7 @@ const Source = @import("Source.zig");
 
 /// Every rule, sorted by name.
 pub const all = [_]*const Rule{
+    &argument_count.rule,
     &comment_blank_line.rule,
     &comment_full_stop.rule,
     &doc_comments.rule,
