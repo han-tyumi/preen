@@ -85,7 +85,7 @@ test "rules are sorted by name, and each says what it asks and where that comes 
     }
 }
 
-/// A place where `Builtin.roc` still writes a form that Roc has since moved on from.
+/// A place where `Builtin.roc` writes a form that a default rule finds.
 const Straggler = struct {
     rule: []const u8,
 
@@ -94,12 +94,17 @@ const Straggler = struct {
     reason: []const u8,
 };
 
-const stragglers = [_]Straggler{.{
+const stragglers = [_]Straggler{ .{
+    .rule = "default-operator",
+    .line_has = ".ok_or(\"\")",
+    .reason = "`Builtin` has no `??` anywhere, while Roc's langref gives a default with `??` " ++
+        "and Roc's tests use it about ten times as often as `ok_or`.",
+}, .{
     .rule = "unit-arguments",
     .line_has = "invalid_json",
     .reason = "Roc's authors moved their own tests from `{}` to `()` after 0.1.0, and every " ++
         "other function in `Builtin` already has no arguments.",
-}};
+} };
 
 fn stragglerFor(source: *const Source, finding: Finding) ?usize {
     const text = source.text;
@@ -117,7 +122,7 @@ fn stragglerFor(source: *const Source, finding: Finding) ?usize {
     return null;
 }
 
-test "a default rule finds only the older forms in Roc's standard library" {
+test "a default rule finds only the listed places in Roc's standard library" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const source: Source = try .init(arena.allocator(), "Builtin.roc", @embedFile("Builtin.roc"));

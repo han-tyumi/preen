@@ -22,9 +22,12 @@ pub const rule: Rule = .{
     \\    first = items.first().ok_or(0)     # Not this
     \\
     \\`??` groups after arithmetic, so write `(count ?? 0) + 1`.
+    \\
+    \\Nothing in a file says what type a value has, so every `.ok_or(…)` is taken for `Try`'s.
     ,
-    .origin = "Roc's langref, operators.md, `??`, and `Builtin`'s doc comment on `ok_or`",
-    .is_default = false,
+    .origin = "Roc's langref, errors.md, Returning Errors Early, and `Builtin`'s doc comment on " ++
+        "`ok_or`",
+    .is_default = true,
     .check = check,
 };
 

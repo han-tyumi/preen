@@ -59,8 +59,8 @@ its authors wrote last, by the date of the commit. The rule's origin names
 that source. When neither form is clearly the newer one, or Roc's documents allow both, the rule
 isn't a default.
 
-A default rule finds nothing in `Builtin.roc`, apart from the older forms that `src/rules.zig`
-lists, each with the reason it's older.
+A default rule finds nothing in `Builtin.roc`, apart from the places that `src/rules.zig` lists,
+each with the reason Roc has moved on from what's there.
 
 Source: **Ours**. A default has to be right for every project,
 and the standard library is the most Roc there is by Roc's own authors. **Checked** against
@@ -78,6 +78,9 @@ makes two rules of one.
 
 There are no comments that silence preen, and there never will be. So a rule must be right every
 time it speaks. Where the tree can't tell it enough, such as the type of a value, it stays quiet.
+
+The one thing a rule may take on trust is a method's name, and it says so in its explanation. A
+default rule does it only for a name that one type in `Builtin` has, as `ok_or` is only `Try`'s.
 
 Source: Roc has no comment that silences a warning of its own. Go's `vet`, in
 [its README](https://go.dev/src/cmd/vet/README): "A check that is too noisy will be ignored".

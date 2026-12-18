@@ -20,13 +20,12 @@ pub const rule: Rule = .{
     \\
     \\`map_err` without a `?` right after it stays, and so does one whose handler is worked out by
     \\a call, as `?` only does that when there's an error.
+    \\
+    \\Nothing in a file says what type a value has, so every `.map_err(…)?` is taken for `Try`'s.
     ,
     .origin = "Roc's langref, operators.md, `?` with a Handler, and errors.md, " ++
         "Returning Errors Early",
-
-    // A project's own type can have a `map_err` that gives a `Try`, and nothing in the syntax says
-    // whose `map_err` a method call is.
-    .is_default = false,
+    .is_default = true,
     .check = check,
 };
 
