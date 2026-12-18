@@ -25,6 +25,14 @@ jobs:
       - uses: actions/attest@v4
         with:
           subject-checksums: zig-out/release/sha256sums.txt
-      - run: gh release create "$GITHUB_REF_NAME" zig-out/release/* --draft --verify-tag --generate-notes
+
+      # Notes written by hand are used when the version has them.
+      - run: |
+          notes="docs/releases/$GITHUB_REF_NAME.md"
+          if [ -f "$notes" ]; then
+            gh release create "$GITHUB_REF_NAME" zig-out/release/* --draft --verify-tag --notes-file "$notes"
+          else
+            gh release create "$GITHUB_REF_NAME" zig-out/release/* --draft --verify-tag --generate-notes
+          fi
         env:
           GH_TOKEN: ${{ github.token }}

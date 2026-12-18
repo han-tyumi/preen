@@ -89,10 +89,12 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 
 A release is a tag, named as the version with no `v`, as Roc's are.
 
-1. Change `version` in `build.zig.zon`, and get the change into `main` with its checks passing.
+1. Change `version` in `build.zig.zon`, and write what the release changes for the people who use
+   preen in `docs/releases/<version>.md`. Get both into `main` with its checks passing.
 2. Run `mise run release`, and try the archive for your own system.
 3. Tag that commit with the version and push the tag. `.github/workflows/release.yml` runs the
-   checks, builds the archives, attests where they were built, and makes a draft release.
+   checks, builds the archives, attests where they were built, and makes a draft release with those
+   notes. Without the file, GitHub makes the notes from the commits.
 4. Try the draft's archives on the systems you have, above all macOS and Linux on Arm, whose programs
    are built on another system and which no check runs.
 5. Publish the draft.
