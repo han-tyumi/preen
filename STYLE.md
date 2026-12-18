@@ -34,6 +34,20 @@ A mistake on every project isn't a rule either. It belongs in `roc check`, so pr
 Source: **Ours**. `roc check` reaches every project, and a linter only the ones that run it.
 **Checked** for a summary, an explanation and an origin on each rule.
 
+### A rule is named for what it's about
+
+A rule's name is the thing it has a view on, in `kebab-case`, as a noun: `void-module`,
+`import-order`, `comment-full-stop`. It isn't named for the mistake, and has no `no-` or `use-` in
+front, so the name reads the same whether the rule is being turned on, turned off or explained.
+
+```
+--rule=import-order   This
+--rule=no-unsorted-imports   Not this
+```
+
+Source: **Ours**. Flags in `kebab-case` are as the `roc` command line has them.
+**Checked** for `kebab-case`.
+
 ### A default rule is one Roc's own documents ask for
 
 A rule runs by default only when Roc's langref or `Builtin` asks for what it checks, and it finds
