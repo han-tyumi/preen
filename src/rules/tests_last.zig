@@ -29,7 +29,7 @@ pub const rule: Rule = .{
     \\
     \\Not `factor` below the `expect`, where `sample` is.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };

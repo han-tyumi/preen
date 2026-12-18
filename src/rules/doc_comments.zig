@@ -31,7 +31,7 @@ pub const rule: Rule = .{
     \\A method that the language or the builtins call, such as `is_eq` for `==`, needs none, as the
     \\langref says what it does. Nor does a function that the platform's host implements.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };

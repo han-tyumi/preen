@@ -29,7 +29,7 @@ pub const rule: Rule = .{
     \\The first line of a file, of a block and of a definition's value needs none, and neither does
     \\a comment right under another.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };

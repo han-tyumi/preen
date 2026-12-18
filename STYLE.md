@@ -27,8 +27,8 @@ are silent or split is a rule the owner's choice, marked **Ours** with the reaso
 ### A rule checks one convention, and says where it comes from
 
 A rule has a name, one line saying what it asks for, an explanation with an example of what to
-write and what not to, and its origin: the section of Roc's langref, the doc comment in `Builtin`,
-or the project whose taste it is. A rule with no origin to name isn't a rule yet.
+write and what not to, and its origin: the section of Roc's langref or the place in `Builtin`
+that asks for it. A rule that Roc doesn't ask for says that it's a project's own choice.
 
 A mistake on every project isn't a rule either. It belongs in `roc check`, so propose it to Roc.
 

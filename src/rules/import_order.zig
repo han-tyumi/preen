@@ -34,7 +34,7 @@ pub const rule: Rule = .{
     \\The platform's are from the package that the file's header says is the platform, or from `pf`
     \\when the header doesn't say.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };

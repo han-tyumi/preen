@@ -24,7 +24,7 @@ pub const rule: Rule = .{
     \\counts as an argument. A last argument whose type is an alias, or comes from inside another
     \\module, could be a record, so it doesn't count.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };

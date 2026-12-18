@@ -23,7 +23,7 @@ pub const rule: Rule = .{
     \\A comment after code on its line needs none, and neither does a `###` header or code in a
     \\comment.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };

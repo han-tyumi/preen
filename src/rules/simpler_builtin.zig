@@ -30,7 +30,7 @@ pub const rule: Rule = .{
     \\
     \\`Set` has a `join_map` and no `join`, and nothing in the syntax tells a set from a list.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };

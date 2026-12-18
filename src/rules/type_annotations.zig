@@ -25,7 +25,7 @@ pub const rule: Rule = .{
     \\A definition in a function or an `expect` needs none, and neither does one that takes a
     \\value apart, as in `(left, right) = halves`, or whose name starts with `_`.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };

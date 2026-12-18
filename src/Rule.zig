@@ -19,14 +19,17 @@ summary: []const u8,
 /// What to write and what not to, with an example, for `preen explain`.
 explanation: []const u8,
 
-/// Where the convention comes from, such as a section of Roc's langref.
+/// Where the convention comes from, such as a section of Roc's langref, or `own_choice`.
 origin: []const u8,
 
-/// Whether the rule runs unless it's turned off. Only a rule that Roc's own documents ask for,
-/// and that finds nothing in Roc's standard library, is a default.
+/// Whether the rule runs unless it's turned off. Only a rule that Roc's own documents or code ask
+/// for is a default.
 is_default: bool,
 
 check: *const fn (pass: *Pass) Allocator.Error!void,
+
+/// The origin of a rule that Roc has no view on.
+pub const own_choice = "A project's own choice, which Roc's documents don't ask for";
 
 /// One run of a rule over one file: what its check reads and reports to.
 pub const Pass = struct {

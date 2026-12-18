@@ -19,7 +19,7 @@ pub const rule: Rule = .{
     \\A record with `..` is a value with at least those fields, not options, so it can come
     \\anywhere. So can a record with a name, such as a `Point`.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };

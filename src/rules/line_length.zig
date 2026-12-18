@@ -23,7 +23,7 @@ pub const rule: Rule = .{
     \\
     \\A platform's or an app's header can be longer, because `roc fmt` lays it out itself.
     ,
-    .origin = "A project's own choice, which Roc's documents don't ask for",
+    .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };
