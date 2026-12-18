@@ -1,8 +1,10 @@
-//! What rules' tests share: running one rule over Roc text and comparing what it finds.
+//! What rules' tests share: running one rule over Roc text, comparing what it finds, and comparing
+//! the text its edits leave.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
+const Finding = @import("Finding.zig");
 const Rule = @import("Rule.zig");
 const rules = @import("rules.zig");
 const Source = @import("Source.zig");
@@ -17,9 +19,7 @@ const spaces_for_a_tab = "    ";
 pub fn expectFindings(rule: *const Rule, roc: []const u8, expected: []const u8) !void {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const text = try withTabs(arena.allocator(), roc);
-    const source: Source = try .init(arena.allocator(), "Example.roc", text);
-    try std.testing.expect(!source.hasSyntaxErrors());
+    const source = try parsed(arena.allocator(), roc);
 
     var found: std.Io.Writer.Allocating = .init(arena.allocator());
     for (try rules.check(arena.allocator(), &source, &.{rule})) |finding| {
@@ -31,6 +31,50 @@ pub fn expectFindings(rule: *const Rule, roc: []const u8, expected: []const u8) 
         });
     }
     try std.testing.expectEqualStrings(expected, found.written());
+}
+
+/// Fails unless the edits of everything `rule` finds in `roc` turn it into `expected`, where the
+/// rule finds nothing it can edit. Both must parse, and both have tabs as `expectFindings` says.
+pub fn expectEdited(rule: *const Rule, roc: []const u8, expected: []const u8) !void {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const before = try parsed(arena.allocator(), roc);
+    const edited = try withEdits(arena.allocator(), &before, rule);
+    try std.testing.expectEqualStrings(try withTabs(arena.allocator(), expected), edited);
+
+    const after = try parsed(arena.allocator(), expected);
+    try std.testing.expectEqualStrings(edited, try withEdits(arena.allocator(), &after, rule));
+}
+
+/// Parses text whose leading spaces stand for tabs, and fails if it has syntax errors.
+fn parsed(arena: Allocator, roc: []const u8) !Source {
+    const source: Source = try .init(arena, "Example.roc", try withTabs(arena, roc));
+    try std.testing.expect(!source.hasSyntaxErrors());
+    return source;
+}
+
+/// The text of a file after every edit `rule` has for it. Edits that overlap fail the test.
+fn withEdits(arena: Allocator, source: *const Source, rule: *const Rule) ![]const u8 {
+    var edits: std.ArrayList(Finding.Edit) = .empty;
+    for (try rules.check(arena, source, &.{rule})) |finding| {
+        try edits.appendSlice(arena, finding.edits);
+    }
+    std.mem.sort(Finding.Edit, edits.items, {}, startsBefore);
+
+    var text: std.ArrayList(u8) = .empty;
+    var kept: usize = 0;
+    for (edits.items) |edit| {
+        try std.testing.expect(kept <= edit.region.start.offset);
+        try text.appendSlice(arena, source.text[kept..edit.region.start.offset]);
+        try text.appendSlice(arena, edit.replacement);
+        kept = edit.region.end.offset;
+    }
+    try text.appendSlice(arena, source.text[kept..]);
+    return text.items;
+}
+
+fn startsBefore(_: void, first: Finding.Edit, second: Finding.Edit) bool {
+    return first.region.start.offset < second.region.start.offset;
 }
 
 fn withTabs(allocator: Allocator, roc: []const u8) Allocator.Error![]const u8 {

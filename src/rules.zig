@@ -5,11 +5,13 @@ const Allocator = std.mem.Allocator;
 
 const Finding = @import("Finding.zig");
 const Rule = @import("Rule.zig");
+const not_parentheses = @import("rules/not_parentheses.zig");
 const void_module = @import("rules/void_module.zig");
 const Source = @import("Source.zig");
 
 /// Every rule, sorted by name.
 pub const all = [_]*const Rule{
+    &not_parentheses.rule,
     &void_module.rule,
 };
 
