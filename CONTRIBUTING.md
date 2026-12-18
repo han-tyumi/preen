@@ -117,5 +117,5 @@ The same commit gives the same archives wherever it's built, so `mise run releas
 ## Commits and versions
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), and versions
-follow [Semantic Versioning](https://semver.org). Nothing is released yet. The first release will be
-0.1.0, and until 1.0.0 a breaking change raises the middle number and anything else the last.
+follow [Semantic Versioning](https://semver.org). Until 1.0.0 a breaking change raises the middle
+number and anything else the last.

@@ -1,7 +1,7 @@
 # preen
 
 Checks [Roc](https://www.roc-lang.org) code against a project's conventions, on the Roc compiler's
-own parser. Nothing is released yet.
+own parser. preen 0.1.0 reads Roc 0.1.0.
 
 preen isn't part of Roc, and Roc's authors haven't endorsed it.
 
@@ -36,14 +36,19 @@ Price := [].{
 
 ## Install
 
-Nothing is released yet, so for now preen is built from source, as
-[CONTRIBUTING.md](CONTRIBUTING.md) says. Once it's released, [mise](https://mise.jdx.dev) will install
-it from these lines of a project's `mise.toml`:
+[mise](https://mise.jdx.dev) installs it from these lines of a project's `mise.toml`:
 
 ```toml
 [tools]
 "github:han-tyumi/preen" = "0.1.0"
 ```
+
+Or download the archive for your system from the
+[releases](https://github.com/han-tyumi/preen/releases), and put the `preen` in it on your `PATH`.
+The macOS programs need macOS 15 or later and aren't notarized, so macOS may block one that a
+browser downloaded.
+
+Each release reads one release of Roc, and `preen version` says which.
 
 ## License
 
