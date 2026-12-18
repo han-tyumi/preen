@@ -1,0 +1,1 @@
+No findings in 1 file for shop/Slot.roc

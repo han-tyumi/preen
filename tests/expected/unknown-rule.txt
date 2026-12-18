@@ -1,0 +1,8 @@
+── ✗ unknown rule ──────────────────────────────────────────────────────────────
+
+preen does not have a rule named `void-modules`.
+
+Did you mean `void-module`?
+
+Run `preen rules` to see every rule.
+

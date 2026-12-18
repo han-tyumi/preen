@@ -4,6 +4,8 @@ const std = @import("std");
 
 const package = @import("build.zig.zon");
 
+const command_line = @import("tests/command_line.zig");
+
 /// The parts of the Roc compiler preen reads Roc and prints reports with.
 const compiler_modules = [_][]const u8{ "base", "ctx", "parse", "reporting" };
 
@@ -46,5 +48,44 @@ pub fn build(builder: *std.Build) void {
     builder.step("run", "Run preen: zig build run -- check <path>...").dependOn(&run.step);
 
     const tests = builder.addTest(.{ .root_module = root });
-    builder.step("test", "Run the tests").dependOn(&builder.addRunArtifact(tests).step);
+    const test_step = builder.step("test", "Run the tests");
+    test_step.dependOn(&builder.addRunArtifact(tests).step);
+    for (command_line.cases) |case| test_step.dependOn(addCase(builder, executable, case));
+}
+
+/// Runs the built preen, and compares its exit code and everything it prints.
+fn addCase(
+    builder: *std.Build,
+    executable: *std.Build.Step.Compile,
+    case: command_line.Case,
+) *std.Build.Step {
+    const run = builder.addRunArtifact(executable);
+    run.setName(builder.fmt("preen: {s}", .{case.name}));
+    run.addArgs(case.arguments);
+    run.setCwd(builder.path("tests/fixtures"));
+
+    // The colors a developer has chosen must not reach what's compared.
+    run.color = .manual;
+    for (command_line.color_variables) |name| run.removeEnvironmentVariable(name);
+    if (case.forces_color) run.setEnvironmentVariable("FORCE_COLOR", "1");
+
+    const printed = builder.path(builder.fmt("tests/expected/{s}.txt", .{case.name}));
+    switch (case.prints_to) {
+        .output => {
+            run.addCheck(if (case.contains) |text|
+                .{ .expect_stdout_match = text }
+            else
+                .{ .expect_stdout_snapshot = printed });
+            run.expectStdErrEqual("");
+        },
+        .errors => {
+            run.addCheck(.{ .expect_stderr_snapshot = printed });
+            run.expectStdOutEqual("");
+        },
+    }
+    run.expectExitCode(case.exit_code);
+
+    // The fixtures it reads aren't known to the build, so it can't tell when to run again.
+    run.has_side_effects = true;
+    return &run.step;
 }

@@ -1,0 +1,9 @@
+── ✗ unknown flag ──────────────────────────────────────────────────────────────
+
+preen check does not have a `--no-colour` flag.
+
+Did you mean `--no-color`?
+
+To use a file named `--no-colour`, write it as `./--no-colour`.
+Run `preen check --help` to see the flags it accepts.
+

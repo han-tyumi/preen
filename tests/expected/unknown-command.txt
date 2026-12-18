@@ -1,0 +1,7 @@
+── ✗ unknown command ───────────────────────────────────────────────────────────
+
+preen does not have a `shop` command.
+
+To check a file or folder named `shop`, use: preen check shop
+Run `preen --help` to see the commands it accepts.
+

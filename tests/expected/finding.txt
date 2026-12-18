@@ -1,0 +1,11 @@
+── ● void-module ──────────────────────────────────────────── shop/Price.roc:1:7
+
+`Price` only holds functions, so it's `Price :: [].{`.
+
+Price := [].{
+      ^^
+
+This has a safe fix: one that doesn't change what the code does.
+
+── 0 errors and 1 finding ─────────────────────────────────────── shop/Price.roc
+

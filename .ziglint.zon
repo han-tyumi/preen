@@ -1,6 +1,6 @@
 // What `mise run check` lints, and which of ziglint's rules it holds. STYLE.md has the rules.
 .{
-    .paths = .{ "build.zig", "src" },
+    .paths = .{ "build.zig", "src", "tests" },
     .rules = .{
         // STYLE.md's lines of at most 100 characters, which ziglint counts in bytes.
         .Z024 = .{ .max_length = 100 },

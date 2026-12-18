@@ -1,0 +1,8 @@
+── ✗ file not found ────────────────────────────────────────────────────────────
+
+I could not find the file shop/Missing.roc.
+
+Make sure the file exists and you do not have any typos in its name or path.
+
+── 1 error and 0 findings ───────────────────────────────────── shop/Missing.roc
+

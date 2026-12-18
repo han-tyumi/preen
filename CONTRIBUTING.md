@@ -42,6 +42,8 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `src/rules.zig` lists every rule and runs them over a file.
 - `src/rules/` has one file for each rule, with its tests.
 - `src/testing.zig` is what rules' tests share.
+- `tests/command_line.zig` is what the built `preen` is run with in tests, over the Roc files in
+  `tests/fixtures`. What each run must print is in `tests/expected`.
 
 ## Why it's built this way
 

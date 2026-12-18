@@ -22,20 +22,28 @@ run = "zig build -Doptimize=ReleaseSafe"
 
 [tasks.format]
 description = "Format everything"
-run = ["zig fmt build.zig build.zig.zon src", "dprint fmt"]
+run = [
+  "zig fmt build.zig build.zig.zon src tests",
+  "roc fmt tests/fixtures/shop",
+  "dprint fmt",
+]
 
 [tasks.check]
 description = "Run every check that CI runs"
 depends = ["check:*"]
 
 [tasks."check:format"]
-run = ["zig fmt --check --ast-check build.zig build.zig.zon src", "dprint check"]
+run = ["zig fmt --check --ast-check build.zig build.zig.zon src tests", "dprint check"]
 
 [tasks."check:lint"]
 run = ["typos", "actionlint"]
 
 [tasks."check:ziglint"]
 run = "ziglint"
+
+[tasks."check:fixtures"]
+description = "Check that the Roc the tests read is formatted, apart from what's meant to be broken"
+run = "roc fmt --check tests/fixtures/shop"
 
 [tasks."check:zig"]
 run = "zig build test"

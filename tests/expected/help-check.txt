@@ -1,0 +1,16 @@
+Check .roc files, and the .roc files in folders, against the rules that are turned on
+
+Usage: preen check [OPTIONS] [PATH]...
+
+Arguments:
+  [PATH]...  A file to check, or a folder to check every .roc file in [default: .]
+
+Options:
+      --rule=<name>     Turn on a rule that doesn't run by default; repeatable
+      --no-rule=<name>  Turn off a rule that runs by default; repeatable
+      --no-color        Do not use ANSI escape codes in CLI output
+      --                Treat all remaining arguments as paths
+  -h, --help            Print help
+
+The exit code is 0 when nothing is found, 2 when something is, and 1 when a file can't be read
+or has syntax errors. Run `preen rules` to see the rules.

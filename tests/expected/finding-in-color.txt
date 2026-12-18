@@ -1,0 +1,11 @@
+[90m── [33m● void-module [90m──────────────────────────────────────────── [90mshop/[36mPrice.roc[90m:1:7[0m
+
+`[36mPrice[0m` only holds functions, so it's `[36mPrice :: [].{[0m`.
+
+Price := [].{
+      [33m^^[0m
+
+This has a safe fix: one that doesn't change what the code does.
+
+[90m── [31m0 errors[0m and [33m1 finding[90m ─────────────────────────────────────── [36mshop/Price.roc[0m
+

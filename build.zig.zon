@@ -9,5 +9,5 @@
         },
     },
     .fingerprint = 0x25aa5b38fecd4e9,
-    .paths = .{ "build.zig", "build.zig.zon", "src", "LICENSE" },
+    .paths = .{ "build.zig", "build.zig.zon", "src", "tests", "LICENSE" },
 }
