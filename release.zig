@@ -34,13 +34,13 @@ pub fn main(init: std.process.Init) !void {
     var systems = std.mem.window([:0]const u8, arguments[5..], 2, 2);
     while (systems.next()) |system| {
         const program_path = system[1];
-        const is_windows = std.mem.endsWith(u8, program_path, ".exe");
+        const is_windows = isForWindows(program_path);
         const folder = try arena.print("preen-{s}-{s}", .{ system[0], version });
         const files = [_]File{
             .{ .name = "LICENSE", .contents = license },
             .{ .name = "legal_details", .contents = notices },
             .{
-                .name = if (is_windows) "preen.exe" else "preen",
+                .name = programName(program_path),
                 .contents = try readFile(arena, init.io, program_path),
                 .is_program = true,
             },
@@ -63,6 +63,16 @@ const File = struct {
     contents: []const u8,
     is_program: bool = false,
 };
+
+/// What a program is called in its archive.
+fn programName(program_path: []const u8) []const u8 {
+    return if (isForWindows(program_path)) "preen.exe" else "preen";
+}
+
+/// Whether a program is the one for Windows, going by the path it was built at.
+fn isForWindows(program_path: []const u8) bool {
+    return std.mem.endsWith(u8, program_path, ".exe");
+}
 
 fn readFile(arena: Allocator, io: std.Io, path: []const u8) ![]const u8 {
     return std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(largest_file));
@@ -171,6 +181,11 @@ const example_files = [_]File{
     // Longer than what the compressor looks back over.
     .{ .name = "preen", .contents = &@as([100_000]u8, @splat('p')), .is_program = true },
 };
+
+test "the program keeps .exe in its name for Windows, and has none elsewhere" {
+    try std.testing.expectEqualStrings("preen.exe", programName("out/windows/preen.exe"));
+    try std.testing.expectEqualStrings("preen", programName("out/linux.exe/preen"));
+}
 
 test "a tar.gz holds one folder with the files, and only the program can be run" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
