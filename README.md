@@ -1,7 +1,9 @@
 # preen
 
 Checks [Roc](https://www.roc-lang.org) code against a project's conventions, on the Roc compiler's
-own parser. Just starting: one rule works, and nothing is released.
+own parser. Nothing is released yet.
+
+preen isn't part of Roc, and Roc's authors haven't endorsed it.
 
 `roc check` finds mistakes and `roc fmt` lays code out. preen is for what neither holds: the
 conventions a project has chosen. Each rule says where its convention comes from. The few that
@@ -11,7 +13,8 @@ There are no comments that silence it and no config file, as Roc has neither.
 
 ```
 preen check src                     # every .roc file in src, against the default rules
-preen check --no-rule=<name> src    # without one of them
+preen check --rule=<name> src       # and a rule that isn't a default
+preen check --no-rule=<name> src    # without one of the defaults
 preen check --fix src               # mend what can be, and show what's left
 ```
 
