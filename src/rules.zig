@@ -12,6 +12,7 @@ const doc_comments = @import("rules/doc_comments.zig");
 const line_length = @import("rules/line_length.zig");
 const not_parentheses = @import("rules/not_parentheses.zig");
 const one_letter_names = @import("rules/one_letter_names.zig");
+const options_last = @import("rules/options_last.zig");
 const type_annotations = @import("rules/type_annotations.zig");
 const void_module = @import("rules/void_module.zig");
 const Source = @import("Source.zig");
@@ -25,6 +26,7 @@ pub const all = [_]*const Rule{
     &line_length.rule,
     &not_parentheses.rule,
     &one_letter_names.rule,
+    &options_last.rule,
     &type_annotations.rule,
     &void_module.rule,
 };
