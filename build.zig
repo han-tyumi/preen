@@ -51,7 +51,9 @@ pub fn build(builder: *std.Build) void {
     const test_step = builder.step("test", "Run the tests");
     test_step.dependOn(&builder.addRunArtifact(tests).step);
     for (command_line.cases) |case| test_step.dependOn(addCase(builder, executable, case));
-    test_step.dependOn(addStreamsTest(builder, executable));
+    for (command_line.programs) |program| {
+        test_step.dependOn(addProgram(builder, executable, program));
+    }
 }
 
 /// Runs the built preen, and compares its exit code and everything it prints.
@@ -91,20 +93,29 @@ fn addCase(
     return &run.step;
 }
 
-/// Runs `tests/streams.zig` on the built preen.
-fn addStreamsTest(builder: *std.Build, executable: *std.Build.Step.Compile) *std.Build.Step {
-    const runner = builder.addExecutable(.{
-        .name = "streams",
+/// Runs a program in `tests` on the built preen, giving it a folder to write in, and `tests`
+/// to read from.
+fn addProgram(
+    builder: *std.Build,
+    executable: *std.Build.Step.Compile,
+    name: []const u8,
+) *std.Build.Step {
+    const program = builder.addExecutable(.{
+        .name = name,
         .root_module = builder.createModule(.{
-            .root_source_file = builder.path("tests/streams.zig"),
+            .root_source_file = builder.path(builder.fmt("tests/{s}.zig", .{name})),
             .target = executable.root_module.resolved_target,
             .optimize = executable.root_module.optimize,
         }),
     });
-    const run = builder.addRunArtifact(runner);
-    run.setName("preen: streams");
+    const run = builder.addRunArtifact(program);
+    run.setName(builder.fmt("preen: {s}", .{name}));
     run.addArtifactArg(executable);
-    _ = run.addOutputDirectoryArg("streams");
+    _ = run.addOutputDirectoryArg(name);
+    run.addDirectoryArg(builder.path("tests"));
+    run.color = .manual;
+    for (command_line.color_variables) |variable| run.removeEnvironmentVariable(variable);
     run.expectExitCode(0);
+    run.has_side_effects = true;
     return &run.step;
 }
