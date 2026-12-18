@@ -1,0 +1,16 @@
+// What `mise run check` lints, and which of ziglint's rules it holds. STYLE.md has the rules.
+.{
+    .paths = .{ "build.zig", "src" },
+    .rules = .{
+        // STYLE.md's lines of at most 100 characters, which ziglint counts in bytes.
+        .Z024 = .{ .max_length = 100 },
+
+        // ziglint's own order of parameters, and its rule on private types in public signatures,
+        // which STYLE.md doesn't ask for.
+        .Z012 = .{ .enabled = false },
+        .Z023 = .{ .enabled = false },
+
+        // Off unless asked for: words like Data or Manager in a type's name.
+        .Z033 = .{ .enabled = true },
+    },
+}

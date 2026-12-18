@@ -1,0 +1,54 @@
+//! A convention preen can check: its name, what it asks for, where it comes from, and the check.
+
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+
+const base = @import("base");
+
+const Finding = @import("Finding.zig");
+const Source = @import("Source.zig");
+
+const Rule = @This();
+
+/// What the rule is called on the command line, in `kebab-case`.
+name: []const u8,
+
+/// One line saying what the rule asks for.
+summary: []const u8,
+
+/// What to write and what not to, with an example, for `preen explain`.
+explanation: []const u8,
+
+/// Where the convention comes from, such as a section of Roc's langref.
+origin: []const u8,
+
+/// Whether the rule runs unless it's turned off. Only a rule that Roc's own documents ask for,
+/// and that finds nothing in Roc's standard library, is a default.
+is_default: bool,
+
+check: *const fn (pass: *Pass) Allocator.Error!void,
+
+/// One run of a rule over one file: what its check reads and reports to.
+pub const Pass = struct {
+    /// Freed when the whole check is over, so a message needs no `free`.
+    arena: Allocator,
+    source: *const Source,
+    rule: *const Rule,
+    findings: *std.ArrayList(Finding),
+
+    pub const ReportOptions = struct { edits: []const Finding.Edit = &.{} };
+
+    pub fn report(
+        pass: *Pass,
+        region: base.Region,
+        message: []const u8,
+        options: ReportOptions,
+    ) Allocator.Error!void {
+        try pass.findings.append(pass.arena, .{
+            .rule = pass.rule,
+            .region = region,
+            .message = message,
+            .edits = try pass.arena.dupe(Finding.Edit, options.edits),
+        });
+    }
+};

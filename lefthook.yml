@@ -1,0 +1,17 @@
+pre-commit:
+  commands:
+    format:
+      run: mise run format
+      stage_fixed: true
+    lint:
+      run: mise run check:lint
+
+commit-msg:
+  commands:
+    conventional:
+      run: committed --commit-file {1}
+
+pre-push:
+  commands:
+    check:
+      run: mise run check

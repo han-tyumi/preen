@@ -1,0 +1,39 @@
+[tool_alias]
+ziglint = "github:baskingspot/ziglint"
+
+[tools]
+zig = "0.17.1"
+actionlint = "1.7.12"
+committed = "1.1.12"
+dprint = "0.67.1"
+lefthook = "2.3.3"
+typos = "1.53.0"
+ziglint = "0.11.1"
+
+[tasks.setup]
+description = "Install the Git hooks"
+run = "lefthook install"
+
+[tasks.build]
+description = "Build preen into zig-out/bin"
+run = "zig build -Doptimize=ReleaseSafe"
+
+[tasks.format]
+description = "Format everything"
+run = ["zig fmt build.zig build.zig.zon src", "dprint fmt"]
+
+[tasks.check]
+description = "Run every check that CI runs"
+depends = ["check:*"]
+
+[tasks."check:format"]
+run = ["zig fmt --check --ast-check build.zig build.zig.zon src", "dprint check"]
+
+[tasks."check:lint"]
+run = ["typos", "actionlint"]
+
+[tasks."check:ziglint"]
+run = "ziglint"
+
+[tasks."check:zig"]
+run = "zig build test"

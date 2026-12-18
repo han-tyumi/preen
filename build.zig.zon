@@ -1,0 +1,13 @@
+.{
+    .name = .preen,
+    .version = "0.0.0",
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        .roc = .{
+            .url = "https://github.com/roc-lang/roc/releases/download/0.1.0/roc-source-0.1.0.tar.gz",
+            .hash = "roc-0.0.0-NAC9wz2rkQMRi2FJBKxwIAv-twHzEXz71bgP1GpVCsjX",
+        },
+    },
+    .fingerprint = 0x25aa5b38fecd4e9,
+    .paths = .{ "build.zig", "build.zig.zon", "src", "LICENSE" },
+}
