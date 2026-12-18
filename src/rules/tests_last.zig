@@ -3,14 +3,12 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-const base = @import("base");
 const parse = @import("parse");
 const Ast = parse.AST;
 
+const binding = @import("../binding.zig");
 const Rule = @import("../Rule.zig");
-const Source = @import("../Source.zig");
 const expectFindings = @import("../testing.zig").expectFindings;
-const Tree = @import("../Tree.zig");
 
 pub const rule: Rule = .{
     .name = "tests-last",
@@ -45,174 +43,32 @@ fn check(pass: *Rule.Pass) Allocator.Error!void {
     const test_region = source.regionOf(
         ast.store.getStatement(statements[first_test]).to_tokenized_region(),
     );
-    const code = nodesBefore(source.tree.nodes, test_region.start.offset);
-    var previous = ast.store.getStatement(statements[first_test]);
-    for (statements[first_test + 1 ..]) |index| {
+    var used: std.AutoHashMapUnmanaged(Ast.Statement.Idx, void) = .empty;
+    for (try binding.references(pass.arena, source)) |reference| {
+        if (reference.region.start.offset >= test_region.start.offset) continue;
+        try used.put(pass.arena, reference.target.statement, {});
+    }
+
+    const below = statements[first_test + 1 ..];
+    for (below, 0..) |index, position| {
         const statement = ast.store.getStatement(index);
-        defer previous = statement;
-        if (source.tree.isAnnotatedBy(statement, previous)) continue;
+        if (position > 0) {
+            const previous = ast.store.getStatement(below[position - 1]);
+            if (source.tree.isAnnotatedBy(statement, previous)) continue;
+        }
+        const is_annotation = position + 1 < below.len and
+            source.tree.isAnnotatedBy(ast.store.getStatement(below[position + 1]), statement);
+        if (!used.contains(if (is_annotation) below[position + 1] else index)) continue;
         const token = source.tree.nameOf(statement) orelse continue;
-        const name = ast.resolve(token);
-        if (!try isUsed(pass, name, code)) continue;
         try pass.report(
             ast.tokens.resolve(token),
             try pass.arena.print(
                 "the code above the tests uses `{s}`, so it goes above them too",
-                .{name},
+                .{ast.resolve(token)},
             ),
             .{},
         );
     }
-}
-
-/// The nodes that start before `offset`.
-fn nodesBefore(nodes: []const Tree.Node, offset: u32) []const Tree.Node {
-    for (nodes, 0..) |node, index| {
-        if (node.region.start.offset >= offset) return nodes[0..index];
-    }
-    return nodes;
-}
-
-/// Whether `code` uses the top-level definition or type called `name`. A name that the code around
-/// a use also binds could mean either, so it doesn't count.
-fn isUsed(pass: *Rule.Pass, name: []const u8, code: []const Tree.Node) Allocator.Error!bool {
-    const tree = &pass.source.tree;
-    var scopes: std.ArrayList(base.Region) = .empty;
-    for (code) |node| {
-        if (!binds(pass.source, node, name)) continue;
-        const scope = scopeOf(tree, node) orelse return false;
-        try scopes.append(pass.arena, scope);
-    }
-    for (code) |node| {
-        if (node.place == .header or !uses(pass.source, node, name)) continue;
-        const is_bound = for (scopes.items) |scope| {
-            if (scope.start.offset <= node.region.start.offset and
-                node.region.end.offset <= scope.end.offset) break true;
-        } else false;
-        if (!is_bound) return true;
-    }
-    return false;
-}
-
-/// Whether a node itself gives `name` a meaning, in a pattern or as a `var` or a type.
-fn binds(source: *const Source, node: Tree.Node, name: []const u8) bool {
-    const ast = source.ast;
-    switch (node.syntax) {
-        .statement => |index| switch (ast.store.getStatement(index)) {
-            .@"var" => |variable| return isNamed(ast, variable.name, name),
-            .type_decl => {
-                const token = source.tree.nameOf(ast.store.getStatement(index)) orelse return false;
-                return isNamed(ast, token, name);
-            },
-            else => return false,
-        },
-        .pattern => |index| switch (ast.store.getPattern(index)) {
-            inline .ident, .var_ident => |identifier| {
-                return isNamed(ast, identifier.ident_tok, name);
-            },
-            .as => |named| return isNamed(ast, named.name, name),
-            .list_rest => |rest| return isNamed(ast, rest.name orelse return false, name),
-            .record => |record| {
-                for (ast.store.patternRecordFieldSlice(record.fields)) |field_index| {
-                    const field = ast.store.getPatternRecordField(field_index);
-                    if (field.value != null) continue;
-                    if (isNamed(ast, field.name orelse continue, name)) return true;
-                }
-                return false;
-            },
-            .string => |string| {
-                for (ast.store.patternStringPartSlice(string.parts)) |part| {
-                    switch (ast.store.getPatternStringPart(part)) {
-                        .text => {},
-                        .capture => |capture| {
-                            if (isNamed(ast, capture.name orelse continue, name)) return true;
-                        },
-                    }
-                }
-                return false;
-            },
-            else => return false,
-        },
-        .expression, .type_annotation => return false,
-    }
-}
-
-/// Where a name that a node binds has its meaning, or null for the whole file. It's all of the
-/// block, the function, the `match` or the loop, though a branch's names are only the branch's.
-fn scopeOf(tree: *const Tree, node: Tree.Node) ?base.Region {
-    var binder = node;
-    while (binder.syntax == .pattern) binder = tree.parentOf(binder) orelse return null;
-    const is_definition = switch (binder.syntax) {
-        .statement => |index| switch (tree.ast.store.getStatement(index)) {
-            .decl, .@"var", .type_decl => true,
-            else => false,
-        },
-        else => false,
-    };
-    if (is_definition) binder = tree.parentOf(binder) orelse return null;
-    return binder.region;
-}
-
-/// Whether a node itself refers to what `name` stands for, and not to a field, a method or a tag
-/// with the same name.
-fn uses(source: *const Source, node: Tree.Node, name: []const u8) bool {
-    const ast = source.ast;
-    const path: Path = switch (node.syntax) {
-        .expression => |index| switch (ast.store.getExpr(index)) {
-            .ident => |identifier| .{
-                .qualifiers = identifier.qualifiers,
-                .last = identifier.token,
-            },
-            .tag => |tag| if (tag.qualifiers.span.len > 0)
-                .{ .qualifiers = tag.qualifiers, .last = tag.token }
-            else
-                return false,
-            inline .nominal_record, .nominal_apply => |built| blk: {
-                const mapper = ast.store.getExpr(built.mapper);
-                if (mapper != .tag) return false;
-                break :blk .{ .qualifiers = mapper.tag.qualifiers, .last = mapper.tag.token };
-            },
-            inline .record, .record_builder => |record| {
-                for (ast.store.recordFieldSlice(record.fields)) |field_index| {
-                    const field = ast.store.getRecordField(field_index);
-                    if (field.value == .punned and isNamed(ast, field.name, name)) return true;
-                }
-                return false;
-            },
-            else => return false,
-        },
-        .pattern => |index| switch (ast.store.getPattern(index)) {
-            .tag => |tag| if (tag.backing_value or tag.qualifiers.span.len > 0)
-                .{ .qualifiers = tag.qualifiers, .last = tag.tag_tok }
-            else
-                return false,
-            else => return false,
-        },
-        .type_annotation => |index| switch (ast.store.getTypeAnno(index)) {
-            .ty => |named| .{ .qualifiers = named.qualifiers, .last = named.token },
-            else => return false,
-        },
-        .statement => return false,
-    };
-    return path.startsWith(ast, name);
-}
-
-/// A name with the types, or the package, that it's reached through.
-const Path = struct {
-    qualifiers: Ast.Token.Span,
-    last: Ast.Token.Idx,
-
-    fn startsWith(path: Path, ast: *const Ast, name: []const u8) bool {
-        const qualifiers = ast.store.tokenSlice(path.qualifiers);
-        if (qualifiers.len == 0) return isNamed(ast, path.last, name);
-
-        // A lowercase one is a package, as in `json.Parser`, and not a definition.
-        return std.ascii.isUpper(name[0]) and isNamed(ast, qualifiers[0], name);
-    }
-};
-
-fn isNamed(ast: *const Ast, token: Ast.Token.Idx, name: []const u8) bool {
-    return std.mem.eql(u8, ast.resolve(token), name);
 }
 
 test "a definition below the tests that the code above them uses is found" {
