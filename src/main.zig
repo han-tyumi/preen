@@ -103,5 +103,6 @@ fn onlyPath(
 
 test {
     std.testing.refAllDecls(@This());
+    _ = @import("fix.zig");
     _ = @import("testing.zig");
 }
