@@ -30,9 +30,12 @@ pub const rule: Rule = .{
     \\
     \\A function that's given to another one has the arguments that one gives it, so `|{}|` stays in
     \\`saved.map_ok(|{}| count)`, and in a function whose name is passed on like that.
+    \\
+    \\Roc 0.1.0 still suggests `|{}|` for a value that's used at many types. `||` works there too.
     ,
-    .origin = "Roc's langref, static-dispatch.md, Methods",
-    .is_default = false,
+    .origin = "Roc's `Builtin`, in every function but one, and Roc's own tests, which its " ++
+        "authors moved to this form in December 2026",
+    .is_default = true,
     .check = check,
 };
 

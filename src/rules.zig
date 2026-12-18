@@ -85,7 +85,39 @@ test "rules are sorted by name, and each says what it asks and where that comes 
     }
 }
 
-test "no default rule finds anything in Roc's standard library" {
+/// A place where `Builtin.roc` still writes a form that Roc has since moved on from.
+const Straggler = struct {
+    rule: []const u8,
+
+    /// What the line of each such finding has in it.
+    line_has: []const u8,
+    reason: []const u8,
+};
+
+const stragglers = [_]Straggler{.{
+    .rule = "unit-arguments",
+    .line_has = "invalid_json",
+    .reason = "Roc's authors moved their own tests from `{}` to `()` after 0.1.0, and every " ++
+        "other function in `Builtin` already has no arguments.",
+}};
+
+fn stragglerFor(source: *const Source, finding: Finding) ?usize {
+    const text = source.text;
+    const offset = finding.region.start.offset;
+    const line_start = if (std.mem.findScalarLast(u8, text[0..offset], '\n')) |newline|
+        newline + 1
+    else
+        0;
+    const line_end = std.mem.findScalarPos(u8, text, offset, '\n') orelse text.len;
+    const line = text[line_start..line_end];
+    for (stragglers, 0..) |straggler, index| {
+        if (!std.mem.eql(u8, straggler.rule, finding.rule.name)) continue;
+        if (std.mem.find(u8, line, straggler.line_has) != null) return index;
+    }
+    return null;
+}
+
+test "a default rule finds only the older forms in Roc's standard library" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     const source: Source = try .init(arena.allocator(), "Builtin.roc", @embedFile("Builtin.roc"));
@@ -96,7 +128,14 @@ test "no default rule finds anything in Roc's standard library" {
         if (rule.is_default) try defaults.append(arena.allocator(), rule);
     }
     const findings = try check(arena.allocator(), &source, defaults.items);
+    var is_found: [stragglers.len]bool = @splat(false);
+    var unexpected: usize = 0;
     for (findings) |finding| {
+        if (stragglerFor(&source, finding)) |index| {
+            is_found[index] = true;
+            continue;
+        }
+        unexpected += 1;
         const position = source.positionOf(finding.region);
         std.debug.print("Builtin.roc:{d}:{d}: {s} ({s})\n", .{
             position.line,
@@ -105,5 +144,12 @@ test "no default rule finds anything in Roc's standard library" {
             finding.rule.name,
         });
     }
-    try std.testing.expectEqual(0, findings.len);
+    try std.testing.expectEqual(0, unexpected);
+    for (stragglers, is_found) |straggler, was_found| {
+        if (!was_found) std.debug.print("{s} no longer finds: {s}\n", .{
+            straggler.rule,
+            straggler.reason,
+        });
+        try std.testing.expect(was_found);
+    }
 }

@@ -51,11 +51,20 @@ Source: **Ours**. Flags in `kebab-case` are as the `roc` command line has them.
 
 ### A default rule is one Roc's own documents ask for
 
-A rule runs by default only when Roc's langref or `Builtin` asks for what it checks, and it finds
-nothing in `Builtin.roc`. Everything else is turned on by name, by the project that wants it.
+A rule runs by default only when Roc's langref or Roc's own code asks for what it checks.
+Everything else is turned on by name, by the project that wants it.
 
-Source: **Ours**. A default has to be right for every project, and the standard library is the
-most Roc there is by Roc's own authors. **Checked** against `Builtin.roc`.
+Roc is young, and its own code has more than one form for some things. The newer one wins: what
+its authors wrote last, by the date of the commit. The rule's origin names
+that source. When neither form is clearly the newer one, or Roc's documents allow both, the rule
+isn't a default.
+
+A default rule finds nothing in `Builtin.roc`, apart from the older forms that `src/rules.zig`
+lists, each with the reason it's older.
+
+Source: **Ours**. A default has to be right for every project,
+and the standard library is the most Roc there is by Roc's own authors. **Checked** against
+`Builtin.roc`.
 
 ### A rule has no options and no levels
 
