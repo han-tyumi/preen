@@ -91,6 +91,14 @@ pub fn commentsBefore(source: Source, region: base.Region) []const Comment {
     return source.comments[start..end];
 }
 
+/// The first token that starts at or after where `region` starts, which is the file's last token,
+/// `EndOfFile`, when nothing else does. The one before it, if it isn't token zero, comes before.
+pub fn nextToken(source: Source, region: base.Region) parse.AST.Token.Idx {
+    const regions = source.ast.tokens.tokens.items(.region);
+    const next = std.sort.partitionPoint(base.Region, regions, region.start.offset, startsBefore);
+    return @intCast(@min(next, regions.len - 1));
+}
+
 /// How many blank lines are right above the line `region` starts on. None if something else comes
 /// before it on that line.
 pub fn blankLinesBefore(source: Source, region: base.Region) usize {
@@ -105,6 +113,10 @@ pub fn blankLinesBefore(source: Source, region: base.Region) usize {
 
 fn endsBy(offset: u32, comment: Comment) bool {
     return comment.region.end.offset <= offset;
+}
+
+fn startsBefore(offset: u32, region: base.Region) bool {
+    return region.start.offset < offset;
 }
 
 fn isSpace(text: []const u8) bool {
@@ -163,6 +175,18 @@ test "blank lines are counted right above a line, with or without space in them"
     try std.testing.expectEqual(0, source.blankLinesBefore(regionOfText(source, "third")));
     try std.testing.expectEqual(1, source.blankLinesBefore(regionOfText(source, "fourth")));
     try std.testing.expectEqual(0, source.blankLinesBefore(regionOfText(source, "[4]")));
+}
+
+test "the next token is the one at a region, or the first after a comment" {
+    const text = "# First\ntotal = 1\n# Last\n";
+    var source: Source = try .init(std.testing.allocator, "Example.roc", text);
+    defer source.deinit(std.testing.allocator);
+
+    try std.testing.expectEqual(0, source.nextToken(source.comments[0].region));
+    try std.testing.expectEqual(1, source.nextToken(regionOfText(source, "= 1")));
+    try std.testing.expectEqual(2, source.nextToken(regionOfText(source, "1")));
+    const last = source.nextToken(source.comments[1].region);
+    try std.testing.expectEqual(.EndOfFile, source.ast.tokens.tokenTag(last));
 }
 
 fn regionOfText(source: Source, text: []const u8) base.Region {
