@@ -36,6 +36,7 @@ pub fn build(builder: *std.Build) void {
     for (command_line.programs) |program| {
         test_step.dependOn(addProgram(builder, executable, program));
     }
+    test_step.dependOn(addVersionsTest(builder, executable));
 }
 
 /// Creates the module that preen's program and its tests are built from.
@@ -77,6 +78,14 @@ fn createRoot(
         root.addAnonymousImport(name, .{ .root_source_file = file });
     }
     return root;
+}
+
+/// Creates the module of a program that only the build runs.
+fn createTool(builder: *std.Build, path: []const u8) *std.Build.Module {
+    return builder.createModule(.{
+        .root_source_file = builder.path(path),
+        .target = builder.graph.host,
+    });
 }
 
 /// Runs the built preen, and compares its exit code and everything it prints.
@@ -140,5 +149,19 @@ fn addProgram(
     for (command_line.color_variables) |variable| run.removeEnvironmentVariable(variable);
     run.expectExitCode(0);
     run.has_side_effects = true;
+    return &run.step;
+}
+
+/// Runs `tests/versions.zig` on the built preen.
+fn addVersionsTest(builder: *std.Build, executable: *std.Build.Step.Compile) *std.Build.Step {
+    const run = builder.addRunArtifact(builder.addExecutable(.{
+        .name = "versions",
+        .root_module = createTool(builder, "tests/versions.zig"),
+    }));
+    run.setName("preen: versions");
+    run.addArtifactArg(executable);
+    run.addFileArg(builder.path("mise.toml"));
+    run.addArgs(&.{ package.version, roc_version });
+    run.expectExitCode(0);
     return &run.step;
 }

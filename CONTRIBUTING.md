@@ -50,6 +50,8 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `tests/fixes.zig` runs `preen check --fix` over copies of `tests/fixes/before`, which must become
   `tests/fixes/after`. `tests/Runner.zig` is what it and the next one run `preen` with.
 - `tests/streams.zig` runs the built `preen` where output can be lost: a shared file and a full pipe.
+- `tests/versions.zig` checks that `mise.toml`, `build.zig.zon` and `preen version` name the same
+  versions.
 
 ## Why it's built this way
 
@@ -72,11 +74,12 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 ## Moving to a new Roc
 
 1. Change the `zig` version in `mise.toml` to the one the new Roc release needs.
-2. Run `zig fetch --save=roc <the release's roc-source tarball>`, which updates `build.zig.zon`.
-3. Run `mise run check` and mend what the compiler's changes broke. Most of it will be in
+2. Change the `roc` version there too, to the new release.
+3. Run `zig fetch --save=roc <the release's roc-source tarball>`, which updates `build.zig.zon`.
+4. Run `mise run check` and mend what the compiler's changes broke. Most of it will be in
    `src/Tree.zig`, `src/Source.zig` and rules that read a part of the tree that changed.
-4. Update the versions in [STYLE.md](STYLE.md) › Sources.
-5. Update `legal_details`, which names what's really in the program: Roc, Zig, the C libraries Zig
+5. Update the versions in [STYLE.md](STYLE.md) › Sources.
+6. Update `legal_details`, which names what's really in the program: Roc, Zig, the C libraries Zig
    links, and the projects that Zig's library says in its own source it was ported from. Tests hold
    it to the licenses that come with Roc and Zig, but not to a new third party.
 

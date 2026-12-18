@@ -109,7 +109,6 @@ pub const cases = [_]Case{
     },
     .{ .name = "rules", .arguments = &.{"rules"}, .contains = "\n  void-module " },
     .{ .name = "explain", .arguments = &.{ "explain", "void-module" } },
-    .{ .name = "version", .arguments = &.{"version"} },
     .{
         .name = "licenses",
         .arguments = &.{"licenses"},
