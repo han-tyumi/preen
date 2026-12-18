@@ -10,3 +10,8 @@ Roc's own documents ask for run by default, and a project turns the rest on by n
 There are no comments that silence it and no config file, as Roc has neither.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) to build it.
+
+## License
+
+[UPL-1.0](LICENSE), as Roc is. preen is built on the Roc compiler's parser, which is under the same
+license.
