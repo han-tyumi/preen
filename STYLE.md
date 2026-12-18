@@ -15,10 +15,11 @@ are silent or split is a rule the owner's choice, marked **Ours** with the reaso
   [the language reference](https://ziglang.org/documentation/0.17.1/). Its Style Guide section is
   the one the Zig project points to. `std` is `lib/std/`, also
   [online](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std).
-- **Roc 0.1.0.** The compiler's source is the `roc` package that `build.zig.zon` pins, which is
-  [roc-lang/roc at 0.1.0](https://github.com/roc-lang/roc/tree/0.1.0). `zig build` unpacks it under
-  `zig-pkg/`. Its `langref` is `docs/langref/`, and `Builtin` is `src/build/roc/Builtin.roc`, the
-  standard library in Roc. Roc changed a lot before 0.1.0, so older examples and guides are often
+- **Roc 0.1.0.** The compiler is the `roc` package that `build.zig.zon` pins, which is
+  [roc-lang/roc at 0.1.0](https://github.com/roc-lang/roc/tree/0.1.0). `zig build` unpacks its
+  `src/` under `zig-pkg/`, where `Builtin` is `src/build/roc/Builtin.roc`, the standard library in
+  Roc. Its `langref` is [`docs/langref/`](https://github.com/roc-lang/roc/tree/0.1.0/docs/langref),
+  which the package leaves out. Roc changed a lot before 0.1.0, so older examples and guides are often
   wrong.
 
 ## Rules
@@ -143,7 +144,8 @@ Source: langref › Style Guide › Whitespace. **Checked** by `zig fmt --check 
 
 `camelCase` for functions, `TitleCase` for types and for functions that return a type, `snake_case`
 for everything else, including a file with no top-level fields. Acronyms are words: `XmlParser`.
-An error set's name ends in `Error`. Names from the Roc compiler stay as the compiler spells them.
+An error set's name ends in `Error`. A name of the Roc compiler's is used as the compiler spells it, and a
+name of ours for it follows Zig: `const Ast = parse.AST`.
 
 ```zig
 fn positionOf(source: Source, region: base.Region) Position   // This
