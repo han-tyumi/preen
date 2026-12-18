@@ -1,4 +1,4 @@
-//! A type that only holds functions is opaque: `Name :: [].{`, not `Name := [].{`.
+//! A type with no data in it is opaque: `Name :: [].{`, not `Name := [].{`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -11,10 +11,10 @@ const expectFindings = @import("../testing.zig").expectFindings;
 
 pub const rule: Rule = .{
     .name = "void-module",
-    .summary = "A type with nothing behind it that only holds functions is `::`, not `:=`",
+    .summary = "A type with no data in it is `::`, not `:=`",
     .explanation =
-    \\A module that is only a collection of functions exposes a type with no data in it. Make
-    \\that type opaque, so no other module can treat it as a value:
+    \\A module that is only a collection of functions or constants exposes a type with no data in
+    \\it. Make that type opaque, so no other module can treat it as a value:
     \\
     \\    Util :: [].{    # This
     \\    Util := [].{    # Not this
@@ -51,7 +51,7 @@ fn check(pass: *Rule.Pass) Allocator.Error!void {
         try pass.report(
             ast.tokens.resolve(operator),
             try pass.arena.print(
-                "`{s}` only holds functions, so it's `{s} :: [].{{`",
+                "`{s}` has no data in it, so it's `{s} :: [].{{`",
                 .{ name, name },
             ),
             .{ .edits = &.{.{ .region = ast.tokens.resolve(operator), .replacement = "::" }} },
@@ -92,7 +92,7 @@ test "a nominal type with nothing behind it and a block is found" {
         \\}
         \\
     ,
-        \\1:6: `Util` only holds functions, so it's `Util :: [].{`
+        \\1:6: `Util` has no data in it, so it's `Util :: [].{`
         \\
     );
 }

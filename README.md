@@ -19,7 +19,20 @@ preen check --fix src               # mend what can be, and show what's left
 ```
 
 `preen rules` lists the rules, `preen explain <rule>` says why one is there, and `preen help` has the
-rest. It prints and exits as `roc check` does.
+rest. It prints and exits as `roc check` does:
+
+```
+── ● void-module ──────────────────────────────────────────── shop/Price.roc:1:7
+
+`Price` has no data in it, so it's `Price :: [].{`.
+
+Price := [].{
+      ^^
+
+`--fix` mends this, without changing what the code does.
+
+── 0 errors and 1 finding ─────────────────────────────────────── shop/Price.roc
+```
 
 ## Install
 

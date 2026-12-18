@@ -7,7 +7,7 @@ The file is as it was. Make sure it can be written.
 
 ── ● void-module ───────────────────────────────────────────────── Stash.roc:1:7
 
-`Stash` only holds functions, so it's `Stash :: [].{`.
+`Stash` has no data in it, so it's `Stash :: [].{`.
 
 Stash := [].{
       ^^

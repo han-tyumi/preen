@@ -13,15 +13,16 @@ pub const rule: Rule = .{
     .summary = "A comment on a line of its own ends with a full stop",
     .explanation =
     \\A comment on a line of its own is a sentence, so it ends with a full stop, a question mark,
-    \\an exclamation mark or a colon. One that goes on over more lines ends once, on the last:
+    \\an exclamation mark, a colon or `…`. One that goes on over more lines ends once, on the
+    \\last:
     \\
-    \\    # The header has to be the log's own,    # This
-    \\    # as chat lines have the same words.
+    \\    # The total is worked out again,    # This
+    \\    # as the items may have changed.
     \\
-    \\    # Same words as chat lines               # Not this
+    \\    # Total worked out again            # Not this
     \\
-    \\A comment after code on its line needs none, and neither does a `###` header or code in a
-    \\comment.
+    \\A comment after code on its line needs none, and neither does a `###` header, code in a
+    \\comment or a `#!` on a file's first line.
     ,
     .origin = Rule.own_choice,
     .is_default = false,

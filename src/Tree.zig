@@ -1,10 +1,8 @@
-//! Every statement, expression, pattern and type annotation in a file, so a rule can ask for the
-//! ones it's about and never has to go down the tree itself.
+//! Every statement, expression, pattern and type annotation in a file, at any depth, so a rule can
+//! ask for the ones it's about.
 //!
 //!     var expressions = pass.source.tree.every(.expression);
 //!     while (expressions.next()) |expression| switch (expression.value) { … }
-//!
-//! This is the only file that knows where the compiler keeps a node's children.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;

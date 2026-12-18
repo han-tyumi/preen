@@ -9,12 +9,12 @@ mise install
 mise run setup
 ```
 
-| Command            | What it does                                                    |
-| ------------------ | --------------------------------------------------------------- |
-| `mise run check`   | Runs every check CI does: formatting, spelling, lints and tests |
-| `mise run format`  | Formats everything                                              |
-| `mise run build`   | Builds `preen` into `zig-out/bin`                               |
-| `mise run release` | Packs `preen` for every system into `zig-out/release`           |
+| Command            | What it does                                           |
+| ------------------ | ------------------------------------------------------ |
+| `mise run check`   | Runs the checks: formatting, spelling, lints and tests |
+| `mise run format`  | Formats everything                                     |
+| `mise run build`   | Builds `preen` into `zig-out/bin`                      |
+| `mise run release` | Packs `preen` for every system into `zig-out/release`  |
 
 `mise run setup` adds Git hooks that format what you commit, check its message, and run the checks
 before a push.
@@ -31,12 +31,13 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `src/discovery.zig` finds the files to check, and `src/check.zig` runs the rules over them.
 - `src/fix.zig` mends a file a pass at a time, `src/edits.zig` makes the edits of one pass, and
   `src/files.zig` writes what comes out.
+- `src/Tally.zig` counts what a run found, for the summary and the exit code.
 - `src/Printer.zig` prints findings, errors and the summary through the compiler's reports, and
   `src/terminal.zig` decides on colors and width. `src/catalog.zig` prints the rules themselves.
 - `src/licenses.zig` has the notices preen owes for the code it's built with, from `legal_details`.
 - `src/Source.zig` is one Roc file as the compiler's parser read it: its text, tokens and tree.
-- `src/Tree.zig` is every statement, expression, pattern and type annotation in a file, so a rule
-  asks for the ones it's about. It's the only file that knows where the compiler keeps their children.
+- `src/Tree.zig` is every statement, expression, pattern and type annotation in a file, at any
+  depth, so a rule asks for the ones it's about.
 - `src/Comment.zig` is one comment, which the tree and tokens leave out.
 - `src/Call.zig` is a call of a function by name, read the same whether it's written as a method, by
   its type's name or after `|>`.
@@ -75,12 +76,14 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 
 ## Moving to a new Roc
 
-1. Change the `zig` version in `mise.toml` to the one the new Roc release needs.
+1. Change the `zig` version in `mise.toml` to the one the new Roc release needs, and
+   `minimum_zig_version` in `build.zig.zon` with it.
 2. Change the `roc` version there too, to the new release.
 3. Run `zig fetch --save=roc <the release's roc-source tarball>`, which updates `build.zig.zon`.
 4. Run `mise run check` and mend what the compiler's changes broke. Most of it will be in
    `src/Tree.zig`, `src/Source.zig` and rules that read a part of the tree that changed.
-5. Update the versions in [STYLE.md](STYLE.md) › Sources.
+5. Update the versions in [STYLE.md](STYLE.md) › Sources, and where [AGENTS.md](AGENTS.md) and a
+   rule's explanation name one.
 6. Update `legal_details`, which names what's really in the program: Roc, Zig, the C libraries Zig
    links, and the projects that Zig's library says in its own source it was ported from. Tests hold
    it to the licenses that come with Roc and Zig, but not to a new third party.

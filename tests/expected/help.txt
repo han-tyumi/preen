@@ -13,3 +13,4 @@ Commands:
 Options:
       --no-color  Do not use ANSI escape codes in CLI output
   -h, --help      Print help
+  -v, --version   Print preen's version, and the version of Roc it reads

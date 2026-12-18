@@ -72,6 +72,7 @@ const main_help =
     \\Options:
     \\      --no-color  Do not use ANSI escape codes in CLI output
     \\  -h, --help      Print help
+    \\  -v, --version   Print preen's version, and the version of Roc it reads
     \\
 ;
 
@@ -573,5 +574,8 @@ test "help names every command, and every flag that's taken" {
     }
     for (check_flags) |flag| {
         try std.testing.expect(std.mem.find(u8, check_help, flag) != null);
+    }
+    for (main_flags) |flag| {
+        try std.testing.expect(std.mem.find(u8, main_help, flag) != null);
     }
 }

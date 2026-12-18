@@ -1,6 +1,6 @@
 ── ● void-module ──────────────────────────────────────────── shop/Price.roc:1:7
 
-`Price` only holds functions, so it's `Price :: [].{`.
+`Price` has no data in it, so it's `Price :: [].{`.
 
 Price := [].{
       ^^
@@ -9,7 +9,7 @@ Price := [].{
 
 ── ● void-module ───────────────────────────────── shop/discounts/Season.roc:1:8
 
-`Season` only holds functions, so it's `Season :: [].{`.
+`Season` has no data in it, so it's `Season :: [].{`.
 
 Season := [].{
        ^^

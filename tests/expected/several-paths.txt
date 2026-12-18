@@ -6,7 +6,7 @@ Make sure the file exists and you do not have any typos in its name or path.
 
 ── ● void-module ──────────────────────────────────────────── shop/Price.roc:1:7
 
-`Price` only holds functions, so it's `Price :: [].{`.
+`Price` has no data in it, so it's `Price :: [].{`.
 
 Price := [].{
       ^^
