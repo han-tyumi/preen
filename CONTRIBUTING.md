@@ -31,6 +31,8 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `src/Tree.zig` is every statement, expression, pattern and type annotation in a file, so a rule
   asks for the ones it's about. It's the only file that knows where the compiler keeps their children.
 - `src/Comment.zig` is one comment, which the tree and tokens leave out.
+- `src/Call.zig` is a call of a function by name, read the same whether it's written as a method, by
+  its type's name or after `|>`.
 - `src/Rule.zig` is what a rule is, and `Rule.Pass` is what its check reads and reports to.
 - `src/Finding.zig` is one thing a rule found, with the edits that would mend it.
 - `src/rules.zig` lists every rule and runs them over a file.

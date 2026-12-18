@@ -15,6 +15,7 @@ const not_parentheses = @import("rules/not_parentheses.zig");
 const one_letter_names = @import("rules/one_letter_names.zig");
 const options_last = @import("rules/options_last.zig");
 const tests_last = @import("rules/tests_last.zig");
+const try_handler = @import("rules/try_handler.zig");
 const type_annotations = @import("rules/type_annotations.zig");
 const void_module = @import("rules/void_module.zig");
 const Source = @import("Source.zig");
@@ -31,6 +32,7 @@ pub const all = [_]*const Rule{
     &one_letter_names.rule,
     &options_last.rule,
     &tests_last.rule,
+    &try_handler.rule,
     &type_annotations.rule,
     &void_module.rule,
 };
