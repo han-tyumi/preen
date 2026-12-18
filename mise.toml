@@ -1,7 +1,9 @@
 [tool_alias]
+roc = "github:roc-lang/roc"
 ziglint = "github:baskingspot/ziglint"
 
 [tools]
+roc = "0.1.0"
 zig = "0.17.1"
 actionlint = "1.7.12"
 committed = "1.1.12"
