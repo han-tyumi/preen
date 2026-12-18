@@ -1,7 +1,7 @@
 # preen
 
 Checks [Roc](https://www.roc-lang.org) code against a project's conventions, on the Roc compiler's
-own parser. preen 0.1.0 reads Roc 0.1.0.
+own parser. It reads Roc 0.1.0.
 
 preen isn't part of Roc, and Roc's authors haven't endorsed it.
 

@@ -1,8 +1,8 @@
-//! Checks that mise installs the Roc whose parser preen is built on, and that the built preen says
-//! the same versions as `build.zig.zon`.
+//! Checks that mise installs the Roc whose parser preen is built on, that the built preen says the
+//! same versions as `build.zig.zon`, and that the README installs that version of preen.
 //!
-//! Takes the path of preen, the path of `mise.toml`, and the versions of preen and of Roc in
-//! `build.zig.zon`.
+//! Takes the path of preen, the path of `mise.toml`, the versions of preen and of Roc in
+//! `build.zig.zon`, and the path of `README.md`.
 
 const std = @import("std");
 
@@ -37,10 +37,21 @@ pub fn main(init: std.process.Init) !u8 {
         );
         return 1;
     }
+
+    const readme = try std.Io.Dir.cwd()
+        .readFileAlloc(init.io, arguments[5], arena, .limited(1 << 20));
+    const documented = toolVersion(readme, "\"github:han-tyumi/preen\"") orelse "none";
+    if (!std.mem.eql(u8, documented, preen_version)) {
+        std.debug.print(
+            "README.md installs preen {s}, but by build.zig.zon it's {s}\n",
+            .{ documented, preen_version },
+        );
+        return 1;
+    }
     return 0;
 }
 
-/// The version of a tool in the `[tools]` table of `mise.toml`. Other tables name tools too.
+/// The version of a tool in a `[tools]` table, as `mise.toml` has one. Other tables name tools too.
 fn toolVersion(config: []const u8, tool: []const u8) ?[]const u8 {
     var is_in_tools = false;
     var lines = std.mem.tokenizeAny(u8, config, "\r\n");

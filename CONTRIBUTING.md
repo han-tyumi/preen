@@ -53,8 +53,8 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `tests/fixes.zig` runs `preen check --fix` over copies of `tests/fixes/before`, which must become
   `tests/fixes/after`. `tests/Runner.zig` is what it and the next one run `preen` with.
 - `tests/streams.zig` runs the built `preen` where output can be lost: a shared file and a full pipe.
-- `tests/versions.zig` checks that `mise.toml`, `build.zig.zon` and `preen version` name the same
-  versions.
+- `tests/versions.zig` checks that `mise.toml`, `build.zig.zon`, the README and `preen version` name
+  the same versions.
 - `release.zig` packs the archives of a release, and writes their checksums.
 
 ## Why it's built this way
@@ -93,8 +93,9 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 
 A release is a tag, named as the version with no `v`, as Roc's are.
 
-1. Change `version` in `build.zig.zon`, and write what the release changes for the people who use
-   preen in `docs/releases/<version>.md`. Get both into `main` with its checks passing.
+1. Change `version` in `build.zig.zon` and in the README's install lines, and write what the release
+   changes for the people who use preen in `docs/releases/<version>.md`. Get them into `main` with
+   its checks passing.
 2. Run `mise run release`, and try the archive for your own system.
 3. Tag that commit with the version and push the tag. `.github/workflows/release.yml` runs the
    checks, builds the archives, attests where they were built, and makes a draft release with those

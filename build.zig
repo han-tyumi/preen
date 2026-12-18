@@ -254,6 +254,7 @@ fn addVersionsTest(builder: *std.Build, executable: *std.Build.Step.Compile) *st
     run.addArtifactArg(executable);
     run.addFileArg(builder.path("mise.toml"));
     run.addArgs(&.{ package.version, roc_version });
+    run.addFileArg(builder.path("README.md"));
     run.expectExitCode(0);
     return &run.step;
 }

@@ -14,6 +14,7 @@
         "build.zig.zon",
         "release.zig",
         "mise.toml",
+        "README.md",
         "src",
         "tests",
         "LICENSE",
