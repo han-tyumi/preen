@@ -1,0 +1,76 @@
+# Contributing
+
+## Set up
+
+[mise](https://mise.jdx.dev) installs every tool at the version this repository pins.
+
+```
+mise install
+mise run setup
+```
+
+| Command           | What it does                                                    |
+| ----------------- | --------------------------------------------------------------- |
+| `mise run check`  | Runs every check CI does: formatting, spelling, lints and tests |
+| `mise run format` | Formats everything                                              |
+| `mise run build`  | Builds `preen` into `zig-out/bin`                               |
+
+`mise run setup` adds Git hooks that format what you commit, check its message, and run the checks
+before a push.
+
+The first build takes a few minutes: the Roc compiler's build fetches the libraries the compiler
+links, though preen uses none of them. After that a build takes seconds.
+
+## How it fits together
+
+preen is a Zig program built on the Roc compiler's own parser, which `build.zig.zon` pins as the
+`roc` package. `zig build` unpacks the compiler's source under `zig-pkg/`, where you can read it.
+
+- `src/main.zig` is the command line.
+- `src/Source.zig` is one Roc file as the compiler's parser read it: its text, tokens and tree.
+- `src/Rule.zig` is what a rule is, and `Rule.Pass` is what its check reads and reports to.
+- `src/Finding.zig` is one thing a rule found, with the edits that would mend it.
+- `src/rules.zig` lists every rule and runs them over a file.
+- `src/rules/` has one file for each rule, with its tests.
+- `src/testing.zig` is what rules' tests share.
+
+## Why it's built this way
+
+- **It checks a project's conventions, not for bugs.** A mistake on every project belongs in
+  `roc check`, where every project gets it. What's left is what projects differ on, so most rules
+  are off until a project turns them on.
+- **It reads Roc with the compiler's own parser.** No other parser is exact for a language this
+  young. Roc documents and tests its compiler as a Zig package (`src/compile/README.md` in its
+  source), so preen depends on that package and copies nothing.
+- **One release reads one Roc.** The parser's tree is the compiler's own business and changes
+  between releases, so each preen is built on one Roc release and says which.
+- **No comments that silence it.** Roc has none for its own warnings, and elm-review's author
+  wrote up [how they make such a tool worse](https://jfmengels.net/disable-comments/). So a rule has
+  to be right every time, or stay quiet.
+- **No config file.** Roc has none. Which rules run is said on the command line, in the project's
+  own task. If that stops being enough, the config will be a Roc file, never TOML or JSON.
+- **Reports are Roc's own.** preen prints through the compiler's `reporting` module and exits as
+  `roc check` does, so it reads like the tool beside it.
+
+## Moving to a new Roc
+
+1. Change the `zig` version in `mise.toml` to the one the new Roc release needs.
+2. Run `zig fetch --save=roc <the release's roc-source tarball>`, which updates `build.zig.zon`.
+3. Run `mise run check` and mend what the compiler's changes broke. Most of it will be in
+   `src/Source.zig` and in rules that read a part of the tree that changed.
+4. Update the versions in [STYLE.md](STYLE.md) › Sources.
+
+## Conventions
+
+- If a rule can be a check, make it one instead of writing it here.
+- Zig is the only language here. Simple commands are mise tasks.
+- Use a good library or tool before writing your own. Check its license, upkeep, size and whether
+  it works with our pinned versions, then pin it.
+- A test should catch a mistake someone could really make.
+- Write Zig, and rules, as [STYLE.md](STYLE.md) says, even where the code around it doesn't yet.
+
+## Commits and versions
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org), and versions
+follow [Semantic Versioning](https://semver.org). Nothing is released yet. The first release will be
+0.1.0, and until 1.0.0 a breaking change raises the middle number and anything else the last.
