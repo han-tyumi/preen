@@ -30,12 +30,12 @@ pub fn main(init: std.process.Init) !u8 {
         .environment = init.environ_map,
     };
 
-    // Streaming, so that both can be sent to one file without writing over each other.
+    // Streaming, so that runs that share a file don't write over each other.
     var output_buffer: [4096]u8 = undefined;
-    var output = std.Io.File.stdout().writerStreaming(io, &output_buffer);
+    var output = terminal.asOpened(.stdout()).writerStreaming(io, &output_buffer);
     const output_config = terminal.configFor(arena, io, .stdout(), options);
     var report_buffer: [4096]u8 = undefined;
-    var reports = std.Io.File.stderr().writerStreaming(io, &report_buffer);
+    var reports = terminal.asOpened(.stderr()).writerStreaming(io, &report_buffer);
     const report_config = terminal.configFor(arena, io, .stderr(), options);
 
     const exit_code = try run(init, invocation.command, .{

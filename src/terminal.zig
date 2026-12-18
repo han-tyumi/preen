@@ -57,6 +57,25 @@ fn hasValue(
     return std.mem.eql(u8, environment.get(name) orelse "", value);
 }
 
+/// `file`, which is standard output or standard error, to be written to in the way it was opened.
+/// `std` takes both to have been opened for writes that end before they return. On Windows a pipe
+/// may not have been, as Git Bash's aren't, and once such a pipe is full `std` crashes.
+pub fn asOpened(file: std.Io.File) std.Io.File {
+    if (builtin.os.tag != .windows) return file;
+    const windows = std.os.windows;
+    var opened = file;
+    var status: windows.IO_STATUS_BLOCK = undefined;
+    var information: windows.FILE.MODE.INFORMATION = undefined;
+    if (windows.ntdll.NtQueryInformationFile(
+        file.handle,
+        &status,
+        &information,
+        @sizeOf(windows.FILE.MODE.INFORMATION),
+        .Mode,
+    ) == .SUCCESS) opened.flags.nonblocking = information.Mode.IO == .ASYNCHRONOUS;
+    return opened;
+}
+
 /// Makes a Windows console read what's printed as UTF-8, until `restore`. Other systems do.
 pub const Utf8Console = struct {
     previous_code_page: ?u32,

@@ -51,6 +51,7 @@ pub fn build(builder: *std.Build) void {
     const test_step = builder.step("test", "Run the tests");
     test_step.dependOn(&builder.addRunArtifact(tests).step);
     for (command_line.cases) |case| test_step.dependOn(addCase(builder, executable, case));
+    test_step.dependOn(addStreamsTest(builder, executable));
 }
 
 /// Runs the built preen, and compares its exit code and everything it prints.
@@ -87,5 +88,23 @@ fn addCase(
 
     // The fixtures it reads aren't known to the build, so it can't tell when to run again.
     run.has_side_effects = true;
+    return &run.step;
+}
+
+/// Runs `tests/streams.zig` on the built preen.
+fn addStreamsTest(builder: *std.Build, executable: *std.Build.Step.Compile) *std.Build.Step {
+    const runner = builder.addExecutable(.{
+        .name = "streams",
+        .root_module = builder.createModule(.{
+            .root_source_file = builder.path("tests/streams.zig"),
+            .target = executable.root_module.resolved_target,
+            .optimize = executable.root_module.optimize,
+        }),
+    });
+    const run = builder.addRunArtifact(runner);
+    run.setName("preen: streams");
+    run.addArtifactArg(executable);
+    _ = run.addOutputDirectoryArg("streams");
+    run.expectExitCode(0);
     return &run.step;
 }
