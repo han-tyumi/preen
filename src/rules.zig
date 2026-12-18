@@ -8,6 +8,7 @@ const Rule = @import("Rule.zig");
 const argument_count = @import("rules/argument_count.zig");
 const comment_blank_line = @import("rules/comment_blank_line.zig");
 const comment_full_stop = @import("rules/comment_full_stop.zig");
+const default_operator = @import("rules/default_operator.zig");
 const doc_comments = @import("rules/doc_comments.zig");
 const import_order = @import("rules/import_order.zig");
 const line_length = @import("rules/line_length.zig");
@@ -25,6 +26,7 @@ pub const all = [_]*const Rule{
     &argument_count.rule,
     &comment_blank_line.rule,
     &comment_full_stop.rule,
+    &default_operator.rule,
     &doc_comments.rule,
     &import_order.rule,
     &line_length.rule,
