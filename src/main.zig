@@ -49,5 +49,8 @@ test {
     std.testing.refAllDecls(@This());
     _ = @import("arguments.zig");
     _ = @import("discovery.zig");
+    _ = @import("Tally.zig");
+    _ = @import("Printer.zig");
+    _ = @import("terminal.zig");
     _ = @import("testing.zig");
 }

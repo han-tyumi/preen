@@ -2,8 +2,8 @@
 
 const std = @import("std");
 
-/// The parts of the Roc compiler preen reads Roc with.
-const compiler_modules = [_][]const u8{ "base", "parse", "reporting" };
+/// The parts of the Roc compiler preen reads Roc and prints reports with.
+const compiler_modules = [_][]const u8{ "base", "ctx", "parse", "reporting" };
 
 pub fn build(builder: *std.Build) void {
     const target = builder.standardTargetOptions(.{});
