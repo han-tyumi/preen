@@ -120,7 +120,9 @@ test "a `map_err` that `?` isn't right after, and one that isn't `Try`'s, are fi
         \\    after = U64.from_str(text) ? |_| Wrong
         \\    made = U64.from_str(text).map_err(wraps.get(0)?)?
         \\    kept = U64.from_str(text).map_ok(|level| level + 1)?
-        \\    Ok((shown, tried, nested, other, own, after, made, kept))
+        \\    passed = wraps.keep(U64.from_str(text).map_err(|_| Wrong))
+        \\    chained = U64.from_str(text).map_err(|_| Wrong).is_ok()
+        \\    Ok((shown, tried, nested, other, own, after, made, kept, passed, chained))
         \\}
         \\
     , "");
