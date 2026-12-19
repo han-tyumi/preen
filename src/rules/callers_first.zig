@@ -394,8 +394,95 @@ test "code below a test still comes before what it uses" {
     );
 }
 
+/// Fails unless this rule and `tests-last` find exactly what's expected of each in one file.
+fn expectBoth(
+    roc: []const u8,
+    expected: struct { callers_first: []const u8 = "", tests_last: []const u8 = "" },
+) !void {
+    try expectFindings(&rule, roc, expected.callers_first);
+    try expectFindings(&tests_last.rule, roc, expected.tests_last);
+}
+
+test "a file that's right for tests-last can be right for this rule, and the other way around" {
+    try expectBoth(
+        \\Example :: [].{
+        \\    total = |prices| prices.map(with_fee).sum()
+        \\}
+        \\
+        \\with_fee = |price| price + fee
+        \\
+        \\fee = 2
+        \\
+        \\cart = |count| List.repeat(price_of_one, count)
+        \\
+        \\price_of_one = fee * 2
+        \\
+        \\expect Example.total(cart(1)) == 6
+        \\
+        \\full_cart = cart(9)
+        \\
+        \\expect Example.total(full_cart) == 54
+        \\
+    , .{});
+
+    // What only tests use is out of place for both, each for its own reason.
+    try expectBoth(
+        \\price_of_one = fee * 2
+        \\
+        \\cart = |count| List.repeat(price_of_one, count)
+        \\
+        \\Example :: [].{
+        \\    total = |prices| prices.map(with_fee).sum()
+        \\}
+        \\
+        \\with_fee = |price| price + fee
+        \\
+        \\fee = 2
+        \\
+        \\expect Example.total(cart(1)) == 6
+        \\
+    , .{
+        .callers_first =
+        \\1:1: `price_of_one` goes below `cart`, which uses it
+        \\
+        ,
+        .tests_last =
+        \\1:1: only the tests use `price_of_one`, so it goes below the code
+        \\3:1: only the tests use `cart`, so it goes below the code
+        \\
+        ,
+    });
+
+    // The code is out of place, and goes above both the tests and what it uses.
+    try expectBoth(
+        \\fee = 2
+        \\
+        \\expect with_fee(1) == 3
+        \\
+        \\with_fee = |price| price + fee
+        \\
+        \\Example :: [].{
+        \\    total = |prices| prices.map(with_fee).sum()
+        \\}
+        \\
+    , .{
+        .callers_first =
+        \\1:1: `fee` goes below `with_fee`, which uses it
+        \\5:1: `with_fee` goes below `Example`, which uses it
+        \\
+        ,
+        .tests_last =
+        \\5:1: what the file exposes uses `with_fee`, so it goes above the tests too
+        \\7:1: the file exposes `Example`, so it goes above the tests
+        \\
+        ,
+    });
+}
+
 test "what the code above the tests uses isn't sent below them, where tests-last finds it" {
-    const above =
+    try expectBoth(
+        \\app [first_price, main!] { pf: platform "main.roc" }
+        \\
         \\first_price = || fee
         \\
         \\fee = 2
@@ -404,8 +491,15 @@ test "what the code above the tests uses isn't sent below them, where tests-last
         \\
         \\main! = |_| fee
         \\
-    ;
-    const below =
+    , .{
+        .tests_last =
+        \\9:1: the file exposes `main!`, so it goes above the tests
+        \\
+        ,
+    });
+    try expectBoth(
+        \\app [first_price, main!] { pf: platform "main.roc" }
+        \\
         \\first_price = || fee
         \\
         \\expect first_price() == 2
@@ -414,16 +508,23 @@ test "what the code above the tests uses isn't sent below them, where tests-last
         \\
         \\fee = 2
         \\
-    ;
-    try expectFindings(&rule, above, "");
-    try expectFindings(&tests_last.rule, above,
+    , .{
+        .tests_last =
         \\7:1: the file exposes `main!`, so it goes above the tests
+        \\9:1: the code above the tests uses `fee`, so it goes above them too
         \\
-    );
-    try expectFindings(&rule, below, "");
-    try expectFindings(&tests_last.rule, below,
-        \\5:1: the file exposes `main!`, so it goes above the tests
-        \\7:1: the code above the tests uses `fee`, so it goes above them too
+        ,
+    });
+    try expectBoth(
+        \\app [first_price, main!] { pf: platform "main.roc" }
         \\
-    );
+        \\first_price = || fee
+        \\
+        \\main! = |_| fee
+        \\
+        \\fee = 2
+        \\
+        \\expect first_price() == 2
+        \\
+    , .{});
 }

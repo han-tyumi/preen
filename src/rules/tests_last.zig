@@ -1,4 +1,5 @@
-//! A file's tests come last: none of its code is below the first top-level `expect`.
+//! A file's tests come last: none of its code is below the first top-level `expect`, and nothing
+//! that only tests use is above the code.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -10,7 +11,7 @@ const expectFindings = @import("../testing.zig").expectFindings;
 
 pub const rule: Rule = .{
     .name = "tests-last",
-    .summary = "A file's code comes before its first top-level `expect`",
+    .summary = "A file's top-level `expect`s come after its code, with what only they use",
     .explanation =
     \\A file's tests are its top-level `expect`s, at its end, with what only they use. So the code
     \\can be read without them, and nothing it needs is among them:
@@ -23,11 +24,15 @@ pub const rule: Rule = .{
     \\
     \\    sample = 3
     \\
-    \\Not `factor` below the `expect`, where `sample` is.
+    \\Not `factor` below the `expect`, where `sample` is, or `sample` above `double`. It can be on
+    \\either side of the `expect`.
     \\
-    \\The code is also what the file exposes, with everything that uses: the type that has the
-    \\file's name, `main!`, or what the file's header lists. So `main!` isn't below an `expect`
-    \\either, though nothing in the file uses it.
+    \\What a file exposes is code, and so is everything it uses. A file with a header exposes what
+    \\that lists. One without exposes the type that has the file's name, or its `main!`. So `main!`
+    \\isn't below an `expect`, though nothing in the file uses it.
+    \\
+    \\What nothing uses is left alone, and so is what it uses, unless code does too. In a file that
+    \\exposes nothing, the rule finds only what's below the first `expect` and used above it.
     ,
     .origin = Rule.own_choice,
     .is_default = false,
@@ -43,6 +48,23 @@ fn check(pass: *Rule.Pass) Allocator.Error!void {
     const first_test = for (scope.units, 0..) |unit, index| {
         if (unit.kind == .@"test") break index;
     } else return;
+
+    var code_end: usize = 0;
+    for (scope.units[0..first_test], 1..) |unit, next| {
+        if (unit.role.isCode()) code_end = next;
+    }
+    for (scope.units[0..code_end]) |unit| {
+        const token = unit.name orelse continue;
+        if (unit.role != .for_tests) continue;
+        try pass.report(
+            ast.tokens.resolve(token),
+            try pass.arena.print(
+                "only the tests use `{s}`, so it goes below the code",
+                .{ast.resolve(token)},
+            ),
+            .{},
+        );
+    }
 
     for (scope.units[first_test..], first_test..) |unit, index| {
         const token = unit.name orelse continue;
@@ -64,7 +86,7 @@ fn check(pass: *Rule.Pass) Allocator.Error!void {
                 "what the file exposes uses `{s}`, so it goes above the tests too",
                 .{name},
             ),
-            .unknown => continue,
+            .for_tests, .unknown => continue,
         };
         try pass.report(ast.tokens.resolve(token), message, .{});
     }
@@ -212,6 +234,112 @@ test "what the file exposes below the tests is found, with what that uses" {
         \\6:1: the file exposes `Example`, so it goes above the tests
         \\
     );
+}
+
+test "what only the tests use above the code is found" {
+    try expectFindings(&rule,
+        \\helper : U64
+        \\helper = 2
+        \\
+        \\Example :: [].{
+        \\    first : () -> U64
+        \\    first = || 1
+        \\}
+        \\
+        \\expect Example.first() + helper == 3
+        \\
+    ,
+        \\1:1: only the tests use `helper`, so it goes below the code
+        \\
+    );
+
+    // The code uses these too.
+    try expectFindings(&rule,
+        \\Amount : U64
+        \\
+        \\size : Amount
+        \\size = 2
+        \\
+        \\Example :: [].{
+        \\    first : () -> U64
+        \\    first = || size
+        \\}
+        \\
+        \\expect Example.first() == 2
+        \\
+    , "");
+    try expectFindings(&rule,
+        \\app [main!] { pf: platform "platform/main.roc" }
+        \\
+        \\Sample : { prices : List(U64) }
+        \\
+        \\prices = [1, 2]
+        \\
+        \\main! = |_arguments| Ok(total([]))
+        \\
+        \\sample : Sample
+        \\sample = {
+        \\    prices
+        \\}
+        \\
+        \\total = |list| list.sum()
+        \\
+        \\expected = 3
+        \\
+        \\expect total([]) == 0
+        \\
+        \\expect total(sample.prices) == expected
+        \\
+    ,
+        \\3:1: only the tests use `Sample`, so it goes below the code
+        \\5:1: only the tests use `prices`, so it goes below the code
+        \\9:1: only the tests use `sample`, so it goes below the code
+        \\
+    );
+}
+
+test "above the code, what nothing uses, what that uses, and the code itself are fine" {
+    try expectFindings(&rule,
+        \\size = 2
+        \\
+        \\unused = || part
+        \\
+        \\part = || detail
+        \\
+        \\detail = 1
+        \\
+        \\Example :: [].{
+        \\    first : () -> U64
+        \\    first = || size
+        \\}
+        \\
+        \\expect Example.first() + size == 4
+        \\
+        \\expect part() == detail
+        \\
+    , "");
+    try expectFindings(&rule,
+        \\helper = 2
+        \\
+        \\Shelf :: [].{
+        \\    first = || 1
+        \\}
+        \\
+        \\expect Shelf.first() + helper == 3
+        \\
+    , "");
+    try expectFindings(&rule,
+        \\Example :: [].{
+        \\    first = || 1
+        \\}
+        \\
+        \\helper = 2
+        \\
+        \\unused = 3
+        \\
+        \\expect Example.first() + helper == 3
+        \\
+    , "");
 }
 
 test "below the tests, what nothing uses and what isn't known to be exposed are fine" {

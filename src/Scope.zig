@@ -42,13 +42,16 @@ pub const Role = enum {
     /// What's exposed uses it, by itself or through others.
     internal,
 
-    /// Nothing that's exposed is known to use it.
+    /// It's a test, or tests use it, by themselves or through others, and nothing else does.
+    for_tests,
+
+    /// Nothing is known to use it, or what does is unknown itself.
     unknown,
 
     pub fn isCode(role: Role) bool {
         return switch (role) {
             .exposed, .internal => true,
-            .unknown => false,
+            .for_tests, .unknown => false,
         };
     }
 };
@@ -113,7 +116,7 @@ pub fn init(
                 .end = source.regionOf(statement.to_tokenized_region()).end,
             },
             .tests_above = tests,
-            .role = .unknown,
+            .role = if (kind == .@"test") .for_tests else .unknown,
         });
     }
 
@@ -131,7 +134,9 @@ pub fn init(
     for (units.items) |*unit| {
         if (is_all_code or isExposed(source, unit.*)) unit.role = .exposed;
     }
-    markCode(units.items, uses.items);
+    spread(units.items, uses.items, .internal);
+    spread(units.items, uses.items, .for_tests);
+    spread(units.items, uses.items, .unknown);
     return .{ .units = units.items, .uses = uses.items };
 }
 
@@ -145,14 +150,22 @@ fn isOfEarlier(index: usize, use: Use) bool {
     return use.used < index;
 }
 
-/// Gives what code uses its role.
-fn markCode(units: []Unit, uses: []const Use) void {
+/// Gives a role to what the units that pass it on use, and to what that uses. Code goes first, then
+/// tests. What may or may not be code goes last: what it uses isn't known to be only for tests.
+fn spread(units: []Unit, uses: []const Use, role: Role) void {
     var has_changed = true;
     while (has_changed) {
         has_changed = false;
         for (uses) |use| {
-            if (!units[use.user].role.isCode() or units[use.used].role.isCode()) continue;
-            units[use.used].role = .internal;
+            const user = units[use.user].role;
+            const used = units[use.used].role;
+            const is_passed_on = switch (role) {
+                .exposed, .internal => user.isCode() and used == .unknown,
+                .for_tests => user == .for_tests and used == .unknown,
+                .unknown => user == .unknown and used == .for_tests,
+            };
+            if (!is_passed_on) continue;
+            units[use.used].role = role;
             has_changed = true;
         }
     }
@@ -290,7 +303,7 @@ test "a file with a header exposes what that lists, and not a package or a field
         \\Model: exposed
         \\Shelf: internal
         \\Shop: unknown
-        \\json: unknown
+        \\json: for_tests
         \\update: exposed
         \\main!: unknown
         \\
@@ -335,8 +348,8 @@ test "a file with a header exposes what that lists, and not a package or a field
         \\helper: internal
         \\stop!: exposed
         \\Reason: internal
-        \\init: unknown
-        \\json: unknown
+        \\init: for_tests
+        \\json: for_tests
         \\
     );
     try expectRoles("main.roc",
@@ -350,7 +363,7 @@ test "a file with a header exposes what that lists, and not a package or a field
         \\
     ,
         \\Shop: exposed
-        \\json: unknown
+        \\json: for_tests
         \\
     );
 }
