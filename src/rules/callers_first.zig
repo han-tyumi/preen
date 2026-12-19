@@ -27,7 +27,8 @@ pub const rule: Rule = .{
     \\
     \\What only `expect`s use goes above the first one that needs it, so it's in order with the rest
     \\that's between the same two `expect`s. What the code above the first `expect` uses isn't sent
-    \\below it, as `tests-last` asks.
+    \\below it, as `tests-last` asks. That rule, and not this one, finds what only `expect`s use
+    \\when it's above the code.
     \\
     \\A method called on a value isn't seen as a use, as nothing says what type the value has.
     ,
