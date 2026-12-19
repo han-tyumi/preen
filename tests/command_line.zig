@@ -1,9 +1,13 @@
-//! What the built preen is run with, from the folder `tests/fixtures`. What each case prints is
+//! What the built preen is run with, from a folder in `tests/fixtures`. What each case prints is
 //! in `tests/expected`, in a file named after it, unless it only has to contain something.
 
 pub const Case = struct {
     name: []const u8,
     arguments: []const []const u8,
+
+    /// Where it's run, in `tests/fixtures`. A folder with no config uses the nearest above, and
+    /// `tests/fixtures` has an empty one, so that none from outside the repository is read.
+    folder: []const u8 = ".",
     exit_code: u8 = 0,
 
     /// Where everything is printed. The other stream stays empty.
@@ -22,7 +26,7 @@ pub const color_variables = [_][]const u8{
 };
 
 /// The programs in `tests` that run preen where a case can't, such as over files it changes.
-pub const programs = [_][]const u8{ "fixes", "streams" };
+pub const programs = [_][]const u8{ "config", "fixes", "streams" };
 
 pub const cases = [_]Case{
     .{
@@ -113,6 +117,79 @@ pub const cases = [_]Case{
         .exit_code = 1,
         .prints_to = .errors,
     },
+    .{
+        .name = "config",
+        .folder = "shop",
+        .arguments = &.{"check"},
+        .exit_code = 2,
+        .prints_to = .errors,
+    },
+    .{
+        .name = "config-turns-rule-off",
+        .folder = "shop",
+        .arguments = &.{ "check", "Price.roc" },
+    },
+    .{
+        .name = "config-and-flags",
+        .folder = "shop",
+        .arguments = &.{
+            "check",
+            "--no-rule=one-letter-names",
+            "--rule=void-module",
+            "Menu.roc",
+            "Price.roc",
+        },
+        .exit_code = 2,
+        .prints_to = .errors,
+    },
+    .{
+        .name = "config-in-folder-above",
+        .folder = "shop/discounts",
+        .arguments = &.{ "check", ".." },
+        .exit_code = 2,
+        .prints_to = .errors,
+    },
+    .{
+        .name = "config-nearest",
+        .folder = "shop/till",
+        .arguments = &.{ "check", "../Menu.roc", "../Order.roc", "../Price.roc" },
+        .exit_code = 2,
+        .prints_to = .errors,
+    },
+    .{
+        .name = "config-mistakes",
+        .folder = "broken/configs/mistakes",
+        .arguments = &.{ "check", "../../../shop" },
+        .exit_code = 1,
+        .prints_to = .errors,
+    },
+    .{
+        .name = "config-not-lists",
+        .folder = "broken/configs/not-lists",
+        .arguments = &.{ "check", "../../../shop" },
+        .exit_code = 1,
+        .prints_to = .errors,
+    },
+    .{
+        .name = "config-not-a-record",
+        .folder = "broken/configs/not-a-record",
+        .arguments = &.{ "check", "../../../shop" },
+        .exit_code = 1,
+        .prints_to = .errors,
+    },
+    .{
+        .name = "config-missing-record",
+        .folder = "broken/configs/missing-record",
+        .arguments = &.{ "check", "../../../shop" },
+        .exit_code = 1,
+        .prints_to = .errors,
+    },
+    .{
+        .name = "rules-with-config",
+        .folder = "shop/discounts",
+        .arguments = &.{"rules"},
+        .contains = @embedFile("expected/rules-with-config.txt"),
+    },
     .{ .name = "rules", .arguments = &.{"rules"}, .contains = "\n  void-module " },
     .{ .name = "explain", .arguments = &.{ "explain", "void-module" } },
     .{
@@ -123,4 +200,5 @@ pub const cases = [_]Case{
     .{ .name = "help", .arguments = &.{} },
     .{ .name = "help", .arguments = &.{"--help"} },
     .{ .name = "help-check", .arguments = &.{ "check", "--help" } },
+    .{ .name = "help-rules", .arguments = &.{ "help", "rules" } },
 };

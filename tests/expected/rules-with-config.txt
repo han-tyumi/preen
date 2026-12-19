@@ -1,0 +1,8 @@
+Rules that run here, as ../preen.roc says:
+  default-operator    A default for an error is `value ?? default`, not `value.ok_or(default)`
+  not-parentheses     `!` before a call or a method chain has no parentheses around it
+  one-letter-names    A name says what it's for, so it's longer than one letter
+  try-handler         A handler for an error `?` returns is after it, not in a `map_err`
+
+Rules that don't run here:
+  argument-count      A function takes at most two arguments before its options record

@@ -15,13 +15,17 @@ preen: []const u8,
 /// Where preen is run, and where a test can write.
 folder: std.Io.Dir,
 
-/// Takes the paths of preen and of the folder.
+/// Takes the paths of preen and of the folder, which gets an empty config, so that none above it
+/// is read.
 pub fn init(arena: Allocator, io: std.Io, paths: [2][]const u8) !Runner {
+    const folder = try std.Io.Dir.cwd().openDir(io, paths[1], .{});
+    errdefer folder.close(io);
+    try folder.writeFile(io, .{ .sub_path = "preen.roc", .data = "preen = {}\n" });
     return .{
         .arena = arena,
         .io = io,
         .preen = try std.Io.Dir.cwd().realPathFileAlloc(io, paths[0], arena),
-        .folder = try std.Io.Dir.cwd().openDir(io, paths[1], .{}),
+        .folder = folder,
     };
 }
 

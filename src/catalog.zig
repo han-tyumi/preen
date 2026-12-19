@@ -4,20 +4,34 @@ const std = @import("std");
 
 const Rule = @import("Rule.zig");
 
-/// Prints the name and summary of every rule, those that run by default first.
-pub fn list(writer: *std.Io.Writer, rules: []const *const Rule) std.Io.Writer.Error!void {
+/// What a project's config makes of the rules.
+pub const Configured = struct {
+    /// Where the config is, from the working folder.
+    path: []const u8,
+
+    /// The rules that run.
+    selected: []const *const Rule,
+};
+
+/// Prints the name and summary of every rule, first those that run with the config, or by default
+/// when there's none.
+pub fn list(
+    writer: *std.Io.Writer,
+    rules: []const *const Rule,
+    configured: ?Configured,
+) std.Io.Writer.Error!void {
     var name_width: usize = 0;
     for (rules) |rule| name_width = @max(name_width, rule.name.len);
 
-    const groups = [_]struct { heading: []const u8, are_defaults: bool }{
-        .{ .heading = "Rules that run by default:", .are_defaults = true },
-        .{ .heading = "Rules turned on with --rule=<name>:", .are_defaults = false },
-    };
-    for (groups) |group| {
+    for ([_]bool{ true, false }) |are_running| {
         var is_empty = true;
         for (rules) |rule| {
-            if (rule.is_default != group.are_defaults) continue;
-            if (is_empty) try writer.print("{s}\n", .{group.heading});
+            const is_running = if (configured) |config|
+                std.mem.findScalar(*const Rule, config.selected, rule) != null
+            else
+                rule.is_default;
+            if (is_running != are_running) continue;
+            if (is_empty) try writeHeading(writer, are_running, configured);
             is_empty = false;
             try writer.print("  {s}", .{rule.name});
             try writer.splatByteAll(' ', name_width - rule.name.len + 2);
@@ -28,6 +42,25 @@ pub fn list(writer: *std.Io.Writer, rules: []const *const Rule) std.Io.Writer.Er
     try writer.writeAll(
         "Run `preen explain <rule>` to see what a rule asks for and where it comes from.\n",
     );
+}
+
+fn writeHeading(
+    writer: *std.Io.Writer,
+    are_running: bool,
+    configured: ?Configured,
+) std.Io.Writer.Error!void {
+    if (configured) |config| {
+        if (are_running) {
+            try writer.print("Rules that run here, as {s} says:\n", .{config.path});
+        } else {
+            try writer.writeAll("Rules that don't run here:\n");
+        }
+    } else {
+        try writer.writeAll(if (are_running)
+            "Rules that run by default:\n"
+        else
+            "Rules turned on with --rule=<name>:\n");
+    }
 }
 
 pub fn explain(writer: *std.Io.Writer, rule: *const Rule) std.Io.Writer.Error!void {
@@ -62,7 +95,7 @@ test "rules are listed by whether they run by default, with their summaries line
         &exampleRule("order", false),
         &exampleRule("tabs", true),
         &exampleRule("void-module", true),
-    });
+    }, null);
     try std.testing.expectEqualStrings(
         \\Rules that run by default:
         \\  tabs         What it asks for
@@ -76,10 +109,31 @@ test "rules are listed by whether they run by default, with their summaries line
     , output.written());
 }
 
+test "with a config, rules are listed by whether they run, and the config is named" {
+    var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer output.deinit();
+    const order = exampleRule("order", false);
+    const tabs = exampleRule("tabs", true);
+    try list(
+        &output.writer,
+        &.{ &order, &tabs },
+        .{ .path = "../preen.roc", .selected = &.{&order} },
+    );
+    try std.testing.expectStringStartsWith(output.written(),
+        \\Rules that run here, as ../preen.roc says:
+        \\  order  What it asks for
+        \\
+        \\Rules that don't run here:
+        \\  tabs   What it asks for
+        \\
+        \\Run `preen explain
+    );
+}
+
 test "a group with no rules isn't listed" {
     var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer output.deinit();
-    try list(&output.writer, &.{&exampleRule("order", false)});
+    try list(&output.writer, &.{&exampleRule("order", false)}, null);
     try std.testing.expect(std.mem.find(u8, output.written(), "by default:") == null);
 }
 

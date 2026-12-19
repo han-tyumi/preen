@@ -1,0 +1,19 @@
+── ● argument-count ────────────────────────────────────────── ../Order.roc:10:2
+
+`is_cheap` takes 3 arguments before any options, so all but two go in a record,
+last.
+
+is_cheap : U64, U64, Rate.Kind -> Bool
+^^^^^^^^
+
+── ● void-module ────────────────────────────────────────────── ../Price.roc:1:7
+
+`Price` has no data in it, so it's `Price :: [].{`.
+
+Price := [].{
+      ^^
+
+`--fix` mends this, without changing what the code does.
+
+── 0 errors and 2 findings ─────────────────────────────────────────────────────
+

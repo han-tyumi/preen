@@ -1,0 +1,10 @@
+── ✗ missing config ────────────────────────────────────────────────── preen.roc
+
+preen.roc does not have a top-level `preen`.
+
+preen reads its config without running it, so it takes only the names of rules,
+written out in lists.
+
+For example:
+    preen = { on: ["import-order"], off: ["void-module"] }
+

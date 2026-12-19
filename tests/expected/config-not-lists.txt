@@ -1,0 +1,26 @@
+── ✗ unexpected config ─────────────────────────────────────────── preen.roc:2:6
+
+`on` is not a plain list.
+
+on: "import-order",
+    ^^^^^^^^^^^^^^
+
+preen reads its config without running it, so it takes only the names of rules,
+written out in lists.
+
+For example:
+    preen = { on: ["import-order"], off: ["void-module"] }
+
+── ✗ unexpected config ─────────────────────────────────────────── preen.roc:3:7
+
+`off` is not a plain list.
+
+off: defaults.map(|rule| rule.name),
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+preen reads its config without running it, so it takes only the names of rules,
+written out in lists.
+
+For example:
+    preen = { on: ["import-order"], off: ["void-module"] }
+

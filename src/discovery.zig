@@ -25,6 +25,9 @@ pub const Options = struct {
 
     /// The absolute path of `working_folder`.
     working_path: []const u8,
+
+    /// The config, which isn't the project's code. Null when there's none.
+    config_path: ?[]const u8 = null,
 };
 
 /// The files `paths` stand for. Every folder in a folder is searched, hidden ones too, but not
@@ -51,6 +54,7 @@ pub fn find(
             else => try search.files.put(arena, path, {}),
         }
     }
+    if (options.config_path) |path| _ = search.files.orderedRemove(path);
     return .{ .files = search.files.keys(), .unreadable = search.unreadable.items };
 }
 

@@ -7,6 +7,7 @@ const Allocator = std.mem.Allocator;
 const suggestion = @import("reporting").suggestion;
 
 const Rule = @import("Rule.zig");
+const rules = @import("rules.zig");
 
 pub const Invocation = struct {
     command: Command,
@@ -31,7 +32,9 @@ pub const Command = union(enum) {
 pub const Check = struct {
     /// Files and folders, as they were written. Never empty.
     paths: []const []const u8,
-    rules: []const *const Rule,
+
+    /// What the flags turn on and off, in the order they were written.
+    choices: []const rules.Choice = &.{},
 
     /// Whether `--fix` was given.
     fixes: bool = false,
@@ -51,7 +54,37 @@ pub const Problem = union(enum) {
 };
 
 /// A name that isn't one preen knows, and the one it's closest to, if any is close.
-pub const Misspelling = struct { written: []const u8, closest: ?[]const u8 };
+pub const Misspelling = struct {
+    written: []const u8,
+    closest: ?[]const u8,
+
+    pub fn of(
+        arena: Allocator,
+        written: []const u8,
+        candidates: []const []const u8,
+    ) Allocator.Error!Misspelling {
+        const index = try suggestion.closestCandidate(arena, written, candidates);
+        return .{
+            .written = written,
+            .closest = if (index) |closest| candidates[closest] else null,
+        };
+    }
+};
+
+pub const NamedRule = union(enum) { known: *const Rule, unknown: Misspelling };
+
+pub fn ruleNamed(
+    arena: Allocator,
+    name: []const u8,
+    known_rules: []const *const Rule,
+) Allocator.Error!NamedRule {
+    const names = try arena.alloc([]const u8, known_rules.len);
+    for (known_rules, names) |rule, *known_name| {
+        if (std.mem.eql(u8, rule.name, name)) return .{ .known = rule };
+        known_name.* = rule.name;
+    }
+    return .{ .unknown = try .of(arena, name, names) };
+}
 
 /// Every command, in the order help lists them.
 pub const Name = enum { check, rules, explain, version, licenses, help };
@@ -63,7 +96,7 @@ const main_help =
     \\
     \\Commands:
     \\  check     Check .roc files, and the .roc files in folders
-    \\  rules     List every rule, and whether it runs by default
+    \\  rules     List every rule, and whether it runs
     \\  explain   Explain what a rule asks for and where it comes from
     \\  version   Print preen's version, and the version of Roc it reads
     \\  licenses  Print the licenses of preen and of the code it's built with
@@ -94,18 +127,25 @@ const check_help =
     \\
     \\The exit code is 0 when nothing is found, 2 when something is, and 1 when a file can't be read
     \\or has syntax errors. With --fix, that's after fixing, and 1 when a file can't be fixed too.
-    \\Run `preen rules` to see the rules.
+    \\
+    \\A project can choose its rules in a `preen.roc` too, which is read and never run:
+    \\    preen = { on: ["<name>"], off: ["<name>"] }
+    \\The one in this folder is read, or else the nearest above it. Flags given here win over it.
+    \\Run `preen rules` to see the rules, and which of them run.
     \\
 ;
 
 const rules_help =
-    \\List every rule, and whether it runs by default
+    \\List every rule, and whether it runs
     \\
     \\Usage: preen rules [OPTIONS]
     \\
     \\Options:
     \\      --no-color  Do not use ANSI escape codes in CLI output
     \\  -h, --help      Print help
+    \\
+    \\With a `preen.roc` in this folder, or in one above it, the rules that run are the ones it
+    \\leaves on. Without one, they're the defaults.
     \\
 ;
 
@@ -189,10 +229,8 @@ const Parser = struct {
         name: Name,
         arguments: []const [:0]const u8,
     ) Allocator.Error!Command {
-        const is_on = try parser.arena.alloc(bool, parser.known_rules.len);
-        for (parser.known_rules, is_on) |rule, *is_rule_on| is_rule_on.* = rule.is_default;
-
         var operands: std.ArrayList([]const u8) = .empty;
+        var choices: std.ArrayList(rules.Choice) = .empty;
         var has_flags_ended = false;
         var fixes = false;
         for (arguments) |argument| {
@@ -209,22 +247,28 @@ const Parser = struct {
             } else if (if (name == .check) RuleFlag.parse(argument) else null) |flag| {
                 const rule_name = flag.rule_name orelse
                     return .{ .problem = .{ .missing_flag_value = flag.name } };
-                const index = parser.indexOfRule(rule_name) orelse
-                    return parser.unknownRule(rule_name);
-                is_on[index] = flag.turns_on;
+                switch (try ruleNamed(parser.arena, rule_name, parser.known_rules)) {
+                    .known => |rule| try choices.append(
+                        parser.arena,
+                        .{ .rule = rule, .is_on = flag.turns_on },
+                    ),
+                    .unknown => |name_written| return .{
+                        .problem = .{ .unknown_rule = name_written },
+                    },
+                }
             } else {
                 return parser.unknownFlag(name, argument);
             }
         }
         return parser.commandOf(
             name,
-            .{ .operands = operands.items, .is_on = is_on, .fixes = fixes },
+            .{ .operands = operands.items, .choices = choices.items, .fixes = fixes },
         );
     }
 
     const Parts = struct {
         operands: []const []const u8,
-        is_on: []const bool,
+        choices: []const rules.Choice,
         fixes: bool,
     };
 
@@ -243,15 +287,16 @@ const Parser = struct {
         switch (name) {
             .check => return .{ .check = .{
                 .paths = if (operand == null) &.{"."} else parts.operands,
-                .rules = try parser.rulesThatAreOn(parts.is_on),
+                .choices = parts.choices,
                 .fixes = parts.fixes,
             } },
             .rules => return .rules,
             .explain => {
                 const rule_name = operand orelse return .{ .problem = .missing_rule_name };
-                const index = parser.indexOfRule(rule_name) orelse
-                    return parser.unknownRule(rule_name);
-                return .{ .explain = parser.known_rules[index] };
+                switch (try ruleNamed(parser.arena, rule_name, parser.known_rules)) {
+                    .known => |rule| return .{ .explain = rule },
+                    .unknown => |written| return .{ .problem = .{ .unknown_rule = written } },
+                }
             },
             .version => return .version,
             .licenses => return .licenses,
@@ -264,33 +309,15 @@ const Parser = struct {
         }
     }
 
-    fn rulesThatAreOn(
-        parser: *Parser,
-        is_on: []const bool,
-    ) Allocator.Error![]const *const Rule {
-        var selected: std.ArrayList(*const Rule) = .empty;
-        for (parser.known_rules, is_on) |rule, is_rule_on| {
-            if (is_rule_on) try selected.append(parser.arena, rule);
-        }
-        return selected.items;
-    }
-
     fn readsColorFlag(parser: *Parser, argument: []const u8) bool {
         const is_color_flag = std.mem.eql(u8, argument, "--no-color");
         if (is_color_flag) parser.forbids_color = true;
         return is_color_flag;
     }
 
-    fn indexOfRule(parser: *Parser, name: []const u8) ?usize {
-        for (parser.known_rules, 0..) |rule, index| {
-            if (std.mem.eql(u8, rule.name, name)) return index;
-        }
-        return null;
-    }
-
     fn unknownCommand(parser: *Parser, written: []const u8) Allocator.Error!Command {
         return .{ .problem = .{
-            .unknown_command = try parser.misspelling(written, &command_names),
+            .unknown_command = try .of(parser.arena, written, &command_names),
         } };
     }
 
@@ -302,26 +329,8 @@ const Parser = struct {
         const written = std.mem.sliceTo(argument, '=');
         return .{ .problem = .{ .unknown_flag = .{
             .command = command,
-            .flag = try parser.misspelling(written, flags),
+            .flag = try .of(parser.arena, written, flags),
         } } };
-    }
-
-    fn unknownRule(parser: *Parser, written: []const u8) Allocator.Error!Command {
-        const names = try parser.arena.alloc([]const u8, parser.known_rules.len);
-        for (parser.known_rules, names) |rule, *name| name.* = rule.name;
-        return .{ .problem = .{ .unknown_rule = try parser.misspelling(written, names) } };
-    }
-
-    fn misspelling(
-        parser: *Parser,
-        written: []const u8,
-        candidates: []const []const u8,
-    ) Allocator.Error!Misspelling {
-        const index = try suggestion.closestCandidate(parser.arena, written, candidates);
-        return .{
-            .written = written,
-            .closest = if (index) |closest| candidates[closest] else null,
-        };
     }
 };
 
@@ -398,41 +407,42 @@ fn expectProblem(expected: Problem, arguments: []const [:0]const u8) !void {
     try expectCommand(.{ .problem = expected }, arguments);
 }
 
-const only_defaults = example_rules[1..];
-
 test "check takes files and folders, and the current folder without any" {
     try expectCommand(
-        .{ .check = .{ .paths = &.{ "a.roc", "src" }, .rules = only_defaults } },
+        .{ .check = .{ .paths = &.{ "a.roc", "src" } } },
         &.{ "check", "a.roc", "src" },
     );
     try expectCommand(
-        .{ .check = .{ .paths = &.{"."}, .rules = only_defaults } },
+        .{ .check = .{ .paths = &.{"."} } },
         &.{"check"},
     );
 }
 
-test "rules are turned on and off by name, and the last flag for a rule decides" {
+test "rules are turned on and off by name, in the order they're written" {
     try expectCommand(
-        .{ .check = .{ .paths = &.{"."}, .rules = &example_rules } },
-        &.{ "check", "--rule=import-order" },
-    );
-    try expectCommand(
-        .{ .check = .{ .paths = &.{"."}, .rules = example_rules[0..1] } },
-        &.{ "check", "--no-rule=void-module", "--rule=import-order" },
-    );
-    try expectCommand(
-        .{ .check = .{ .paths = &.{"."}, .rules = only_defaults } },
-        &.{ "check", "--rule=import-order", "--no-rule=import-order", "--rule=void-module" },
+        .{ .check = .{ .paths = &.{ "a.roc", "src" }, .choices = &.{
+            .{ .rule = example_rules[1], .is_on = false },
+            .{ .rule = example_rules[0], .is_on = true },
+            .{ .rule = example_rules[1], .is_on = true },
+        } } },
+        &.{
+            "check",
+            "a.roc",
+            "--no-rule=void-module",
+            "--rule=import-order",
+            "src",
+            "--rule=void-module",
+        },
     );
 }
 
 test "only check fixes, and only when it's asked to" {
     try expectCommand(
-        .{ .check = .{ .paths = &.{"src"}, .rules = only_defaults, .fixes = true } },
+        .{ .check = .{ .paths = &.{"src"}, .fixes = true } },
         &.{ "check", "--fix", "src" },
     );
     try expectCommand(
-        .{ .check = .{ .paths = &.{"--fix"}, .rules = only_defaults, .fixes = false } },
+        .{ .check = .{ .paths = &.{"--fix"}, .fixes = false } },
         &.{ "check", "--", "--fix" },
     );
     try expectProblem(
@@ -453,7 +463,7 @@ test "only check fixes, and only when it's asked to" {
 
 test "everything after -- is a path" {
     try expectCommand(
-        .{ .check = .{ .paths = &.{ "a.roc", "--rule", "--" }, .rules = only_defaults } },
+        .{ .check = .{ .paths = &.{ "a.roc", "--rule", "--" } } },
         &.{ "check", "a.roc", "--", "--rule", "--" },
     );
 }

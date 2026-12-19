@@ -1,0 +1,45 @@
+── ✗ unexpected expression syntax ─────────────────────────────── preen.roc:1:17
+
+I was parsing an expression, and this token cannot start an expression here.
+
+preen = { on: [ }
+                ^
+
+Expressions can be names, literals, tags, records, lists, tuples, lambdas,
+blocks, conditionals, matches, or function calls.
+
+For example:
+    add(1, 2)
+
+I found } here.
+This closes the current construct, so the parser was looking for the missing
+item before it.
+
+── ✗ expected list separator ───────────────────────────────────── preen.roc:2:1
+
+I was parsing a list expression, and I expected `,` or `]`.
+
+
+^
+
+Separate list elements with commas and close the list with ].
+
+For example:
+    [1, 2, 3]
+
+I reached the end of the file before this construct was complete.
+
+── ✗ expected record separator ─────────────────────────────────── preen.roc:2:1
+
+I was parsing a record expression, and I expected `,` or `}`.
+
+
+^
+
+Separate record fields with commas and close the record with }.
+
+For example:
+    { name: "Ada", age: 36 }
+
+I reached the end of the file before this construct was complete.
+

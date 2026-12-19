@@ -28,7 +28,7 @@ run = "zig build release"
 description = "Format everything"
 run = [
   "zig fmt build.zig build.zig.zon release.zig src tests",
-  "roc fmt tests/fixtures/shop tests/fixes/before tests/fixes/after",
+  "roc fmt tests/fixtures/preen.roc tests/fixtures/shop tests/fixtures/broken/configs tests/fixes/before tests/fixes/after",
   "dprint fmt",
 ]
 
@@ -47,7 +47,7 @@ run = "ziglint"
 
 [tasks."check:fixtures"]
 description = "Check that the Roc the tests read is formatted, apart from what's meant to be broken"
-run = "roc fmt --check tests/fixtures/shop tests/fixes/before tests/fixes/after"
+run = "roc fmt --check tests/fixtures/preen.roc tests/fixtures/shop tests/fixtures/broken/configs tests/fixes/before tests/fixes/after"
 
 [tasks."check:zig"]
 run = "zig build test"

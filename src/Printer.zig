@@ -10,6 +10,8 @@ const reporting = @import("reporting");
 const Report = reporting.Report;
 
 const arguments = @import("arguments.zig");
+const Config = @import("Config.zig");
+const config_record = @import("config_record.zig");
 const discovery = @import("discovery.zig");
 const Finding = @import("Finding.zig");
 const fix = @import("fix.zig");
@@ -213,10 +215,7 @@ pub fn printProblem(
             "Missing Flag Value",
             try arena.print("No value was supplied for the {s} flag.", .{flag}),
         },
-        .unknown_rule => |rule| .{
-            "Unknown Rule",
-            try arena.print("preen does not have a rule named `{s}`.", .{rule.written}),
-        },
+        .unknown_rule => |rule| try unknownRule(arena, rule),
     };
     var report: Report = try .init(arena, title, headline, .fatal);
 
@@ -225,12 +224,7 @@ pub fn printProblem(
         .unknown_flag => |unknown| unknown.flag.closest,
         .unexpected_argument, .missing_rule_name, .missing_flag_value => null,
     };
-    if (closest) |name| {
-        try report.document.addText("Did you mean `");
-        try report.document.addAnnotated(name, .suggestion);
-        try report.document.addText("`?");
-        try report.document.addLineBreaks(2);
-    }
+    if (closest) |name| try addClosest(&report.document, name);
 
     const hints = try hintsFor(arena, problem);
     for (hints, 0..) |hint, index| {
@@ -239,6 +233,112 @@ pub fn printProblem(
     }
     try printer.printReport(&report, "");
 }
+
+/// Prints why the config can't be used, with a report for each thing that's wrong in it.
+pub fn printConfigProblem(
+    printer: Printer,
+    arena: Allocator,
+    problem: Config.Problem,
+) Error!void {
+    switch (problem) {
+        .unreadable => |unreadable| try printer.printUnreadable(arena, unreadable),
+        .broken => |source| _ = try printer.printSyntaxErrors(arena, source),
+        .mistaken => |mistaken| for (mistaken.mistakes) |mistake| {
+            try printer.printConfigMistake(arena, mistaken.source, mistake);
+        },
+    }
+}
+
+fn printConfigMistake(
+    printer: Printer,
+    arena: Allocator,
+    source: *const Source,
+    mistake: config_record.Mistake,
+) Error!void {
+    const title, const headline = switch (mistake.kind) {
+        .missing_record => .{
+            "Missing Config",
+            try arena.print("{s} does not have a top-level `preen`.", .{source.path}),
+        },
+        .repeated => |name| .{
+            "Repeated Name",
+            try arena.print("`{s}` is in the config more than once.", .{name}),
+        },
+        .not_a_record => .{ "Unexpected Config", "`preen` is not a plain record." },
+        .unknown_field => |field| .{
+            "Unknown Field",
+            try arena.print("The config does not take a field named `{s}`.", .{field.written}),
+        },
+        .not_a_list => |field| .{
+            "Unexpected Config",
+            try arena.print("`{t}` is not a plain list.", .{field}),
+        },
+        .not_a_plain_string => .{ "Unexpected Config", "This is not a plain string." },
+        .unknown_rule => |rule| try unknownRule(arena, rule),
+        .on_and_off => |rule| .{
+            "Conflicting Choices",
+            try arena.print("`{s}` is in both `on` and `off`.", .{rule}),
+        },
+    };
+    var report: Report = try .init(arena, title, headline, .fatal);
+    if (mistake.region) |region| {
+        try report.addSourceContext(
+            source.env.calcRegionInfo(region),
+            source.path,
+            source.text,
+            source.env.line_starts.items(),
+        );
+    } else {
+        try report.setFile(source.path);
+    }
+    switch (mistake.kind) {
+        .unknown_rule => |rule| {
+            if (rule.closest) |name| try addClosest(&report.document, name);
+            try report.document.addSuggestion(rules_hint);
+        },
+        .unknown_field => |field| {
+            if (field.closest) |name| try addClosest(&report.document, name);
+            try addConfigExample(&report.document);
+        },
+        .missing_record,
+        .not_a_record,
+        .not_a_list,
+        .not_a_plain_string,
+        => try addConfigExample(&report.document),
+        .repeated, .on_and_off => {},
+    }
+    try printer.printReport(&report, source.path);
+}
+
+fn addConfigExample(document: *reporting.Document) Allocator.Error!void {
+    try document.addReflowingText(
+        "preen reads its config without running it, so it takes only the names of rules, " ++
+            "written out in lists.",
+    );
+    try document.addLineBreaks(2);
+    try document.addText("For example:");
+    try document.addLineBreak();
+    try document.addText("    preen = { on: [\"import-order\"], off: [\"void-module\"] }");
+}
+
+fn addClosest(document: *reporting.Document, name: []const u8) Allocator.Error!void {
+    try document.addText("Did you mean `");
+    try document.addAnnotated(name, .suggestion);
+    try document.addText("`?");
+    try document.addLineBreaks(2);
+}
+
+const TitleAndHeadline = struct { []const u8, []const u8 };
+
+fn unknownRule(
+    arena: Allocator,
+    rule: arguments.Misspelling,
+) Allocator.Error!TitleAndHeadline {
+    const headline = try arena.print("preen does not have a rule named `{s}`.", .{rule.written});
+    return .{ "Unknown Rule", headline };
+}
+
+const rules_hint = "Run `preen rules` to see every rule.";
 
 /// How every line across a report starts, as the compiler draws it.
 const rule_start = "── ";
@@ -357,7 +457,7 @@ fn hintsFor(
         )),
         .missing_rule_name,
         .unknown_rule,
-        => try hints.append(arena, "Run `preen rules` to see every rule."),
+        => try hints.append(arena, rules_hint),
         .missing_flag_value => {},
     }
     return hints.items;

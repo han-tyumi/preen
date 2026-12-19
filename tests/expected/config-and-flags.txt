@@ -1,0 +1,11 @@
+── ● void-module ───────────────────────────────────────────────── Price.roc:1:7
+
+`Price` has no data in it, so it's `Price :: [].{`.
+
+Price := [].{
+      ^^
+
+`--fix` mends this, without changing what the code does.
+
+── 0 errors and 1 finding ──────────────────────────────────────────────────────
+

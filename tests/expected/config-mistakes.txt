@@ -1,0 +1,53 @@
+── ✗ unknown rule ──────────────────────────────────────────────── preen.roc:2:7
+
+preen does not have a rule named `tests-first`.
+
+on: ["tests-first", "import-${order}", "tests-last"],
+     ^^^^^^^^^^^^^
+
+Did you mean `tests-last`?
+
+Run `preen rules` to see every rule.
+
+── ✗ unexpected config ────────────────────────────────────────── preen.roc:2:22
+
+This is not a plain string.
+
+on: ["tests-first", "import-${order}", "tests-last"],
+                    ^^^^^^^^^^^^^^^^^
+
+preen reads its config without running it, so it takes only the names of rules,
+written out in lists.
+
+For example:
+    preen = { on: ["import-order"], off: ["void-module"] }
+
+── ✗ unknown field ─────────────────────────────────────────────── preen.roc:3:2
+
+The config does not take a field named `of`.
+
+of: ["try-handler"],
+^^
+
+Did you mean `off`?
+
+preen reads its config without running it, so it takes only the names of rules,
+written out in lists.
+
+For example:
+    preen = { on: ["import-order"], off: ["void-module"] }
+
+── ✗ conflicting choices ───────────────────────────────────────── preen.roc:4:8
+
+`tests-last` is in both `on` and `off`.
+
+off: ["tests-last"],
+      ^^^^^^^^^^^^
+
+── ✗ repeated name ─────────────────────────────────────────────── preen.roc:5:2
+
+`on` is in the config more than once.
+
+on: [],
+^^
+

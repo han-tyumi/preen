@@ -1,0 +1,10 @@
+List every rule, and whether it runs
+
+Usage: preen rules [OPTIONS]
+
+Options:
+      --no-color  Do not use ANSI escape codes in CLI output
+  -h, --help      Print help
+
+With a `preen.roc` in this folder, or in one above it, the rules that run are the ones it
+leaves on. Without one, they're the defaults.

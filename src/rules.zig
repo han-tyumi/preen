@@ -59,6 +59,27 @@ pub fn named(name: []const u8) ?*const Rule {
     return null;
 }
 
+/// A rule that a flag or the config turns on or off.
+pub const Choice = struct { rule: *const Rule, is_on: bool };
+
+/// The ones of `known_rules` that run: the defaults, but for a rule that's chosen, what the last
+/// choice of it says.
+pub fn select(
+    arena: Allocator,
+    known_rules: []const *const Rule,
+    choices: []const Choice,
+) Allocator.Error![]const *const Rule {
+    var selected: std.ArrayList(*const Rule) = .empty;
+    for (known_rules) |rule| {
+        var is_on = rule.is_default;
+        for (choices) |choice| {
+            if (choice.rule == rule) is_on = choice.is_on;
+        }
+        if (is_on) try selected.append(arena, rule);
+    }
+    return selected.items;
+}
+
 pub const Options = struct {
     selected: []const *const Rule,
 
@@ -86,6 +107,32 @@ pub fn check(
     }
     std.mem.sort(Finding, findings.items, {}, Finding.isBefore);
     return findings.items;
+}
+
+test "the defaults run, and the last choice of a rule decides" {
+    const module = named("void-module").?;
+    const order = named("import-order").?;
+    const known_rules = [_]*const Rule{ order, module };
+    const cases = [_]struct { choices: []const Choice, selected: []const *const Rule }{
+        .{ .choices = &.{}, .selected = &.{module} },
+        .{ .choices = &.{.{ .rule = order, .is_on = true }}, .selected = &known_rules },
+        .{ .choices = &.{.{ .rule = module, .is_on = false }}, .selected = &.{} },
+        .{
+            .choices = &.{
+                .{ .rule = module, .is_on = false },
+                .{ .rule = order, .is_on = true },
+                .{ .rule = order, .is_on = false },
+                .{ .rule = module, .is_on = true },
+            },
+            .selected = &.{module},
+        },
+    };
+    for (cases) |case| {
+        var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+        defer arena.deinit();
+        const selected = try select(arena.allocator(), &known_rules, case.choices);
+        try std.testing.expectEqualSlices(*const Rule, case.selected, selected);
+    }
 }
 
 test "rules are sorted by name, and each says what it asks and where that comes from" {

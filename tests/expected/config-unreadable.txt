@@ -1,0 +1,7 @@
+── ✗ could not read file ───────────────────────────────────────────────────────
+
+I could not read the file preen.roc.
+
+I did get the following error: IsDir
+Make sure the file can be read.
+

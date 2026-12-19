@@ -9,6 +9,7 @@ const versions = @import("versions");
 const arguments = @import("arguments.zig");
 const catalog = @import("catalog.zig");
 const check = @import("check.zig");
+const Config = @import("Config.zig");
 const discovery = @import("discovery.zig");
 const licenses = @import("licenses.zig");
 const Printer = @import("Printer.zig");
@@ -56,7 +57,7 @@ fn run(init: std.process.Init, command: arguments.Command, printers: Printers) !
     const output = printers.output.writer;
     switch (command) {
         .check => |requested| return checkPaths(init, requested, printers),
-        .rules => try catalog.list(output, &rules.all),
+        .rules => return listRules(init, printers),
         .explain => |rule| try catalog.explain(output, rule),
         .version => try output.print("preen {s}, for Roc {s}\n", .{ versions.preen, versions.roc }),
         .licenses => try output.writeAll(licenses.notices),
@@ -69,15 +70,59 @@ fn run(init: std.process.Init, command: arguments.Command, printers: Printers) !
     return 0;
 }
 
+fn listRules(init: std.process.Init, printers: Printers) !u8 {
+    const arena = init.arena.allocator();
+    const output = printers.output.writer;
+    const config = switch (try Config.find(arena, init.io, .{
+        .known_rules = &rules.all,
+        .working_folder = .cwd(),
+        .working_path = try std.process.currentPathAlloc(init.io, arena),
+    })) {
+        .config => |config| config,
+        .problem => |problem| {
+            try printers.reports.printConfigProblem(arena, problem);
+
+            // Its report can send people to this list, so they get it all the same.
+            try printers.reports.writer.flush();
+            try catalog.list(output, &rules.all, null);
+            return 1;
+        },
+    };
+    try catalog.list(output, &rules.all, if (config.path) |path| .{
+        .path = path,
+        .selected = try rules.select(arena, &rules.all, config.choices),
+    } else null);
+    return 0;
+}
+
 fn checkPaths(init: std.process.Init, requested: arguments.Check, printers: Printers) !u8 {
     const arena = init.arena.allocator();
     const working_path = try std.process.currentPathAlloc(init.io, arena);
+    const config = switch (try Config.find(arena, init.io, .{
+        .known_rules = &rules.all,
+        .working_folder = .cwd(),
+        .working_path = working_path,
+    })) {
+        .config => |config| config,
+        .problem => |problem| {
+            try printers.reports.printConfigProblem(arena, problem);
+            return 1;
+        },
+    };
     const found = try discovery.find(arena, init.io, requested.paths, .{
         .working_folder = .cwd(),
         .working_path = working_path,
+        .config_path = config.path,
     });
+
+    // The last choice of a rule decides, so the command line's are last.
+    const choices = try std.mem.concat(
+        arena,
+        rules.Choice,
+        &.{ config.choices, requested.choices },
+    );
     const outcome = try check.run(init.gpa, init.io, found, .{
-        .rules = requested.rules,
+        .rules = try rules.select(arena, &rules.all, choices),
         .fixes = requested.fixes,
         .printer = printers.reports,
         .working_folder = .cwd(),

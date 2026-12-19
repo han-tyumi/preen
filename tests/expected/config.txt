@@ -1,0 +1,16 @@
+── ● one-letter-names ──────────────────────────────────────────── Menu.roc:3:43
+
+`d` is a one-letter name, so name it for what it is.
+
+is_drink = |name| ["café", "thé"].any(|d| d == name)
+                                       ^
+
+── ● one-letter-names ────────────────────────────────────── till/preen.roc:4:11
+
+`c` is a one-letter name, so name it for what it is.
+
+counts = |c| c
+          ^
+
+── 0 errors and 2 findings ─────────────────────────────────────────────────────
+

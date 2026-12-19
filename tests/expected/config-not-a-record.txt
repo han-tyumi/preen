@@ -1,0 +1,13 @@
+── ✗ unexpected config ────────────────────────────────────────── preen.roc:1:13
+
+`preen` is not a plain record.
+
+preen = { ..defaults, on: [] }
+            ^^^^^^^^
+
+preen reads its config without running it, so it takes only the names of rules,
+written out in lists.
+
+For example:
+    preen = { on: ["import-order"], off: ["void-module"] }
+

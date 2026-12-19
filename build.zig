@@ -189,7 +189,7 @@ fn addCase(
     const run = builder.addRunArtifact(executable);
     run.setName(builder.fmt("preen: {s}", .{case.name}));
     run.addArgs(case.arguments);
-    run.setCwd(builder.path("tests/fixtures"));
+    run.setCwd(builder.path(builder.fmt("tests/fixtures/{s}", .{case.folder})));
 
     // The colors a developer has chosen must not reach what's compared.
     run.color = .manual;
