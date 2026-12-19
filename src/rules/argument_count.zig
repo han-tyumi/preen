@@ -32,8 +32,7 @@ pub const rule: Rule = .{
     \\argument, and so does any other type.
     \\
     \\A type that could be a closed record, as far as preen can see, doesn't count: an alias of
-    \\another name, a type from a package, one inside another type of the same file, such as
-    \\`Item.Kind` in `Item.roc`, and one that isn't found.
+    \\another name, a type from a package, and one that isn't found.
     ,
     .origin = Rule.own_choice,
     .is_default = false,
@@ -89,17 +88,20 @@ fn couldBeOptions(pass: *Rule.Pass, annotation: Ast.TypeAnno.Idx) Allocator.Erro
 fn couldBeAlias(pass: *Rule.Pass, names: []const []const u8) Allocator.Error!bool {
     const tree = &pass.source.tree;
     const has_dots = names.len > 1;
-    var is_imported = false;
+    var is_found = false;
     var statements = tree.every(.statement);
     while (statements.next()) |statement| switch (statement.value) {
         .type_decl => |declaration| {
             const declared = tree.nameOf(statement.value) orelse continue;
             if (!std.mem.eql(u8, tree.ast.resolve(declared), names[0])) continue;
-            if (has_dots or standsForOptions(tree, declaration)) return true;
+            is_found = true;
+            const named = declarationInside(pass.source, declaration, names[1..]) orelse
+                return true;
+            if (standsForOptions(tree, named)) return true;
         },
         .import => |import| {
             const path = try importedPath(pass, import, names) orelse continue;
-            is_imported = true;
+            is_found = true;
 
             // The module's own type never is, as Roc doesn't let it be an alias.
             if (path.len == 0) continue;
@@ -110,7 +112,7 @@ fn couldBeAlias(pass: *Rule.Pass, names: []const []const u8) Allocator.Error!boo
         },
         else => {},
     };
-    return has_dots and !is_imported;
+    return has_dots and !is_found;
 }
 
 /// Whether a type is an alias of a closed record, or of a name that could be one.
@@ -168,24 +170,34 @@ fn declarationIn(
     path: []const []const u8,
 ) ?TypeDeclaration {
     const statements = module.ast.store.getFile().statements;
-    var declaration = declarationNamed(module, statements, module_name) orelse return null;
+    const outermost = declarationNamed(module, statements, module_name) orelse return null;
+    return declarationInside(module, outermost, path);
+}
+
+/// The type that `path` leads to from `outermost`, through the blocks of types.
+fn declarationInside(
+    source: *const Source,
+    outermost: TypeDeclaration,
+    path: []const []const u8,
+) ?TypeDeclaration {
+    var declaration = outermost;
     for (path) |name| {
         const associated = declaration.associated orelse return null;
-        declaration = declarationNamed(module, associated.statements, name) orelse return null;
+        declaration = declarationNamed(source, associated.statements, name) orelse return null;
     }
     return declaration;
 }
 
 fn declarationNamed(
-    module: *const Source,
+    source: *const Source,
     statements: Ast.Statement.Span,
     name: []const u8,
 ) ?TypeDeclaration {
-    const store = &module.ast.store;
+    const store = &source.ast.store;
     for (store.statementSlice(statements)) |index| switch (store.getStatement(index)) {
         .type_decl => |declaration| {
-            const declared = module.tree.nameOf(.{ .type_decl = declaration }) orelse continue;
-            if (std.mem.eql(u8, module.ast.resolve(declared), name)) return declaration;
+            const declared = source.tree.nameOf(.{ .type_decl = declaration }) orelse continue;
+            if (std.mem.eql(u8, source.ast.resolve(declared), name)) return declaration;
         },
         else => {},
     };
@@ -425,4 +437,45 @@ test "a last argument whose name could stand for a record of options is fine" {
         \\fifth : Item, Profile, Settings -> Verdict
         \\
     , "");
+}
+
+test "a type named with the file's own module is the one its bare name is" {
+    try expectFindings(&rule,
+        \\Example :: [].{
+        \\    Side : [Left, Right]
+        \\    Options : { level : U64 }
+        \\
+        \\    Inner :: [].{
+        \\        Kind := { level : U64 }
+        \\        Options : { level : U64 }
+        \\
+        \\        deep : Item, Profile, Example.Side -> Verdict
+        \\        deep_options : Item, Profile, Example.Options -> Verdict
+        \\    }
+        \\
+        \\    side : Item, Profile, Example.Side -> Verdict
+        \\    kind : Item, Profile, Inner.Kind -> Verdict
+        \\    options : Item, Profile, Example.Options -> Verdict
+        \\}
+        \\
+        \\below : Item, Profile, Example.Side -> Verdict
+        \\
+        \\inner : Item, Profile, Example.Inner.Kind -> Verdict
+        \\
+        \\below_options : Item, Profile, Example.Options -> Verdict
+        \\
+        \\inner_options : Item, Profile, Example.Inner.Options -> Verdict
+        \\
+        \\missing : Item, Profile, Example.Inner.Side -> Verdict
+        \\
+        \\too_deep : Item, Profile, Example.Side.Kind -> Verdict
+        \\
+    ,
+        \\9:3: `deep` takes 3 arguments before any options, so all but two go in a record, last
+        \\13:2: `side` takes 3 arguments before any options, so all but two go in a record, last
+        \\14:2: `kind` takes 3 arguments before any options, so all but two go in a record, last
+        \\18:1: `below` takes 3 arguments before any options, so all but two go in a record, last
+        \\20:1: `inner` takes 3 arguments before any options, so all but two go in a record, last
+        \\
+    );
 }
