@@ -16,6 +16,7 @@ const discovery = @import("discovery.zig");
 const Finding = @import("Finding.zig");
 const fix = @import("fix.zig");
 const Rule = @import("Rule.zig");
+const rules = @import("rules.zig");
 const Source = @import("Source.zig");
 const Tally = @import("Tally.zig");
 
@@ -264,20 +265,40 @@ fn printConfigMistake(
             "Repeated Name",
             try arena.print("`{s}` is in the config more than once.", .{name}),
         },
-        .not_a_record => .{ "Unexpected Config", "`preen` is not a plain record." },
+        .unexpected => |unexpected| .{
+            "Unexpected Config",
+            if (unexpected.name) |name|
+                try arena.print("`{s}` is not a plain {t}.", .{ name, unexpected.wanted })
+            else
+                try arena.print("This is not a plain {t}.", .{unexpected.wanted}),
+        },
         .unknown_field => |field| .{
             "Unknown Field",
             try arena.print("The config does not take a field named `{s}`.", .{field.written}),
         },
-        .not_a_list => |field| .{
-            "Unexpected Config",
-            try arena.print("`{t}` is not a plain list.", .{field}),
+        .missing_field => |field| .{
+            "Missing Field",
+            try arena.print("This does not have a field named `{t}`.", .{field}),
         },
-        .not_a_plain_string => .{ "Unexpected Config", "This is not a plain string." },
         .unknown_rule => |rule| try unknownRule(arena, rule),
         .on_and_off => |rule| .{
             "Conflicting Choices",
             try arena.print("`{s}` is in both `on` and `off`.", .{rule}),
+        },
+        .allowed_again => |rule| .{
+            "Repeated Rule",
+            try arena.print("`allow` already has names for `{s}`.", .{rule.name}),
+        },
+        .takes_no_names => |rule| .{
+            "Unexpected Rule",
+            try arena.print("`{s}` does not take names to let through.", .{rule.name}),
+        },
+        .never_found => |never| .{
+            "Unexpected Name",
+            try arena.print("`{s}` never finds a name like `{s}`.", .{
+                never.rule.name,
+                never.name,
+            }),
         },
     };
     var report: Report = try .init(arena, title, headline, .fatal);
@@ -301,24 +322,48 @@ fn printConfigMistake(
             try addConfigExample(&report.document);
         },
         .missing_record,
-        .not_a_record,
-        .not_a_list,
-        .not_a_plain_string,
+        .unexpected,
+        .missing_field,
         => try addConfigExample(&report.document),
-        .repeated, .on_and_off => {},
+        .takes_no_names => {
+            try report.document.addReflowingText(
+                "A rule takes them only for names that something outside the project can spell:",
+            );
+            try report.document.addLineBreaks(2);
+            for (rules.all) |rule| {
+                if (rule.could_find == null) continue;
+                try report.document.addText("    ");
+                try report.document.addAnnotated(rule.name, .suggestion);
+                try report.document.addLineBreak();
+            }
+        },
+        .never_found => |never| try report.document.addSuggestion(try arena.print(
+            "Run `preen explain {s}` to see what it finds.",
+            .{never.rule.name},
+        )),
+        .repeated, .on_and_off, .allowed_again => {},
     }
     try printer.printReport(&report, source.path);
 }
 
 fn addConfigExample(document: *reporting.Document) Allocator.Error!void {
     try document.addReflowingText(
-        "preen reads its config without running it, so it takes only the names of rules, " ++
-            "written out in lists.",
+        "preen reads its config without running it, so it takes only records, lists and strings " ++
+            "that are written out in it.",
     );
     try document.addLineBreaks(2);
     try document.addText("For example:");
     try document.addLineBreak();
-    try document.addText("    preen = { on: [\"import-order\"], off: [\"void-module\"] }");
+    inline for (.{
+        "preen = {",
+        "    on: [\"import-order\"],",
+        "    off: [\"void-module\"],",
+        "    allow: [{ rule: \"one-letter-fields\", names: [\"x\", \"y\"] }],",
+        "}",
+    }, 0..) |line, index| {
+        if (index > 0) try document.addLineBreak();
+        try document.addText("    " ++ line);
+    }
 }
 
 fn addClosest(document: *reporting.Document, name: []const u8) Allocator.Error!void {

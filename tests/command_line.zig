@@ -185,6 +185,20 @@ pub const cases = [_]Case{
         .prints_to = .errors,
     },
     .{
+        .name = "config-allow",
+        .folder = "shop/window",
+        .arguments = &.{ "check", "--rule=one-letter-fields" },
+        .exit_code = 2,
+        .prints_to = .errors,
+    },
+    .{
+        .name = "config-allow-mistakes",
+        .folder = "broken/configs/allow",
+        .arguments = &.{ "check", "../../../shop" },
+        .exit_code = 1,
+        .prints_to = .errors,
+    },
+    .{
         .name = "rules-with-config",
         .folder = "shop/discounts",
         .arguments = &.{"rules"},

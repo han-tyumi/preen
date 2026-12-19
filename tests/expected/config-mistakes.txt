@@ -16,11 +16,15 @@ This is not a plain string.
 on: ["tests-first", "import-${order}", "tests-last"],
                     ^^^^^^^^^^^^^^^^^
 
-preen reads its config without running it, so it takes only the names of rules,
-written out in lists.
+preen reads its config without running it, so it takes only records, lists and
+strings that are written out in it.
 
 For example:
-    preen = { on: ["import-order"], off: ["void-module"] }
+    preen = {
+        on: ["import-order"],
+        off: ["void-module"],
+        allow: [{ rule: "one-letter-fields", names: ["x", "y"] }],
+    }
 
 ── ✗ unknown field ─────────────────────────────────────────────── preen.roc:3:2
 
@@ -31,11 +35,15 @@ of: ["try-handler"],
 
 Did you mean `off`?
 
-preen reads its config without running it, so it takes only the names of rules,
-written out in lists.
+preen reads its config without running it, so it takes only records, lists and
+strings that are written out in it.
 
 For example:
-    preen = { on: ["import-order"], off: ["void-module"] }
+    preen = {
+        on: ["import-order"],
+        off: ["void-module"],
+        allow: [{ rule: "one-letter-fields", names: ["x", "y"] }],
+    }
 
 ── ✗ conflicting choices ───────────────────────────────────────── preen.roc:4:8
 

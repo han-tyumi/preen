@@ -7,7 +7,8 @@ const parse = @import("parse");
 const Ast = parse.AST;
 
 const Rule = @import("../Rule.zig");
-const expectFindings = @import("../testing.zig").expectFindings;
+const testing = @import("../testing.zig");
+const expectFindings = testing.expectFindings;
 const isOneLetter = @import("one_letter_names.zig").isOneLetter;
 
 pub const rule: Rule = .{
@@ -20,13 +21,24 @@ pub const rule: Rule = .{
     \\    Slot : [H, G]              # Not this
     \\
     \\A tag is found wherever a type is written with it, and not where a value or a pattern uses it.
-    \\Leave this rule off if a tag has to be spelled as something outside the project has it.
     \\`one-letter-fields` finds fields, and `one-letter-names` every other name.
+    \\
+    \\`allow` in `preen.roc` is for a tag that something outside the project spells, such as its
+    \\platform. A name in it isn't found anywhere:
+    \\
+    \\    preen = {
+    \\        allow: [{ rule: "one-letter-tags", names: ["A", "B"] }],
+    \\    }
     ,
     .origin = Rule.own_choice,
     .is_default = false,
+    .could_find = isOneLetterTag,
     .check = check,
 };
+
+fn isOneLetterTag(name: []const u8) bool {
+    return isOneLetter(name) and std.ascii.isUpper(name[0]);
+}
 
 fn check(pass: *Rule.Pass) Allocator.Error!void {
     const ast = pass.source.ast;
@@ -39,7 +51,7 @@ fn check(pass: *Rule.Pass) Allocator.Error!void {
         for (ast.store.typeAnnoSlice(tag_union.tags)) |tag| {
             const token = nameOf(ast, tag) orelse continue;
             const name = ast.resolve(token);
-            if (!isOneLetter(name)) continue;
+            if (!isOneLetterTag(name) or pass.allows(name)) continue;
             try pass.report(
                 ast.tokens.resolve(token),
                 try pass.arena.print(
@@ -86,6 +98,19 @@ test "a tag of one letter is found wherever a type is written with it" {
         \\4:24: `N` is a one-letter tag, so name it for what it is
         \\4:41: `C` is a one-letter tag, so name it for what it is
         \\6:13: `D` is a one-letter tag, so name it for what it is
+        \\
+    );
+}
+
+test "a tag that the project lets through isn't found, and any other is" {
+    try testing.expectFindingsIn(&rule, .{
+        .roc =
+        \\Side : [A, B(U64), C]
+        \\
+        ,
+        .allowed_names = &.{ "A", "B" },
+    },
+        \\1:20: `C` is a one-letter tag, so name it for what it is
         \\
     );
 }

@@ -4,7 +4,8 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 
 const Rule = @import("../Rule.zig");
-const expectFindings = @import("../testing.zig").expectFindings;
+const testing = @import("../testing.zig");
+const expectFindings = testing.expectFindings;
 const isOneLetter = @import("one_letter_names.zig").isOneLetter;
 
 pub const rule: Rule = .{
@@ -17,13 +18,24 @@ pub const rule: Rule = .{
     \\    Stash : { t : U64, g : U64 }          # Not this
     \\
     \\A field is found wherever a type is written with it, and not where a value or a pattern uses
-    \\it. Leave this rule off if a field has to be spelled as something outside the project has it.
-    \\`one-letter-tags` finds tags, and `one-letter-names` every other name.
+    \\it. `one-letter-tags` finds tags, and `one-letter-names` every other name.
+    \\
+    \\`allow` in `preen.roc` is for a field that something outside the project spells, such as its
+    \\platform. A name in it isn't found anywhere:
+    \\
+    \\    preen = {
+    \\        allow: [{ rule: "one-letter-fields", names: ["x", "y"] }],
+    \\    }
     ,
     .origin = Rule.own_choice,
     .is_default = false,
+    .could_find = isOneLetterField,
     .check = check,
 };
+
+fn isOneLetterField(name: []const u8) bool {
+    return isOneLetter(name) and !std.ascii.isUpper(name[0]);
+}
 
 fn check(pass: *Rule.Pass) Allocator.Error!void {
     const ast = pass.source.ast;
@@ -39,7 +51,7 @@ fn check(pass: *Rule.Pass) Allocator.Error!void {
                 error.MalformedNode => continue,
             };
             const name = ast.resolve(field.name);
-            if (!isOneLetter(name)) continue;
+            if (!isOneLetterField(name) or pass.allows(name)) continue;
             try pass.report(
                 ast.tokens.resolve(field.name),
                 try pass.arena.print(
@@ -76,6 +88,20 @@ test "a field of one letter is found wherever a type is written with it" {
         \\4:33: `d` is a one-letter field, so name it for what it is
         \\4:56: `m` is a one-letter field, so name it for what it is
         \\6:13: `n` is a one-letter field, so name it for what it is
+        \\
+    );
+}
+
+test "a field that the project lets through isn't found, and any other is" {
+    try testing.expectFindingsIn(&rule, .{
+        .roc =
+        \\Point : { x : U64, y : U64, _x : U64, z : U64 }
+        \\
+        ,
+        .allowed_names = &.{ "x", "y" },
+    },
+        \\1:29: `_x` is a one-letter field, so name it for what it is
+        \\1:39: `z` is a one-letter field, so name it for what it is
         \\
     );
 }

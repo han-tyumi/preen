@@ -1,5 +1,5 @@
-//! A project's config: which rules it turns on and off, in the `preen.roc` nearest to the working
-//! folder. It's read as data, and never run.
+//! A project's config: which rules it turns on and off and what it lets through them, in the
+//! `preen.roc` nearest to the working folder. It's read as data, and never run.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
@@ -16,6 +16,7 @@ const Config = @This();
 /// Where the config is, from the working folder. Null when there's none.
 path: ?[]const u8 = null,
 choices: []const rules.Choice = &.{},
+allowances: []const rules.Allowance = &.{},
 
 pub const file_name = "preen.roc";
 
@@ -104,7 +105,11 @@ fn read(
     if (contents.mistakes.len > 0) return .{ .problem = .{
         .mistaken = .{ .source = source, .mistakes = contents.mistakes },
     } };
-    return .{ .config = .{ .path = source.path, .choices = contents.choices } };
+    return .{ .config = .{
+        .path = source.path,
+        .choices = contents.choices,
+        .allowances = contents.allowances,
+    } };
 }
 
 const File = struct { path: []const u8, text: []const u8 };

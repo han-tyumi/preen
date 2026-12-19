@@ -1,0 +1,64 @@
+── ✗ unexpected config ─────────────────────────────────────────── preen.roc:3:3
+
+This is not a plain record.
+
+"one-letter-tags",
+^^^^^^^^^^^^^^^^^
+
+preen reads its config without running it, so it takes only records, lists and
+strings that are written out in it.
+
+For example:
+    preen = {
+        on: ["import-order"],
+        off: ["void-module"],
+        allow: [{ rule: "one-letter-fields", names: ["x", "y"] }],
+    }
+
+── ✗ unexpected rule ──────────────────────────────────────────── preen.roc:4:11
+
+`one-letter-names` does not take names to let through.
+
+{ rule: "one-letter-names", names: ["x"] },
+        ^^^^^^^^^^^^^^^^^^
+
+A rule takes them only for names that something outside the project can spell:
+
+    one-letter-fields
+    one-letter-tags
+
+── ✗ unexpected name ──────────────────────────────────────────── preen.roc:5:38
+
+`one-letter-tags` never finds a name like `x`.
+
+{ rule: "one-letter-tags", names: ["x", "A"] },
+                                   ^^^
+
+Run `preen explain one-letter-tags` to see what it finds.
+
+── ✗ repeated rule ────────────────────────────────────────────── preen.roc:6:11
+
+`allow` already has names for `one-letter-tags`.
+
+{ rule: "one-letter-tags", name: ["B"] },
+        ^^^^^^^^^^^^^^^^^
+
+── ✗ unknown field ────────────────────────────────────────────── preen.roc:6:30
+
+The config does not take a field named `name`.
+
+{ rule: "one-letter-tags", name: ["B"] },
+                           ^^^^
+
+Did you mean `names`?
+
+preen reads its config without running it, so it takes only records, lists and
+strings that are written out in it.
+
+For example:
+    preen = {
+        on: ["import-order"],
+        off: ["void-module"],
+        allow: [{ rule: "one-letter-fields", names: ["x", "y"] }],
+    }
+

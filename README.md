@@ -29,7 +29,9 @@ preen = {
 ```
 
 preen reads it as data and never runs it. It takes the one in the folder it's run in, or else the
-nearest above, and flags win over it.
+nearest above, and flags win over it. A rule about names that something outside the project can
+spell, such as its platform, also takes the ones to let through, as `preen explain one-letter-fields`
+shows.
 
 `preen rules` lists the rules, `preen explain <rule>` says why one is there, and `preen help` has the
 rest. It prints and exits as `roc check` does:

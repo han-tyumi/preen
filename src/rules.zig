@@ -80,8 +80,14 @@ pub fn select(
     return selected.items;
 }
 
+/// The names that a project lets through a rule.
+pub const Allowance = struct { rule: *const Rule, names: []const []const u8 };
+
 pub const Options = struct {
     selected: []const *const Rule,
+
+    /// At most one for each rule, whether or not it's selected.
+    allowances: []const Allowance = &.{},
 
     /// Where the file's imports lead, or null for a file on its own.
     project: ?*Project = null,
@@ -101,6 +107,9 @@ pub fn check(
             .source = source,
             .project = options.project,
             .rule = rule,
+            .allowed_names = for (options.allowances) |allowance| {
+                if (allowance.rule == rule) break allowance.names;
+            } else &.{},
             .findings = &findings,
         };
         try rule.check(&pass);
@@ -135,6 +144,24 @@ test "the defaults run, and the last choice of a rule decides" {
     }
 }
 
+test "the names let through one rule aren't let through another" {
+    const fields = named("one-letter-fields").?;
+    const tags = named("one-letter-tags").?;
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const source: Source = try .init(arena.allocator(), "Point.roc", "Point : { x : U64 }\n");
+    for ([_]struct { rule: *const Rule, count: usize }{
+        .{ .rule = fields, .count = 0 },
+        .{ .rule = tags, .count = 1 },
+    }) |allowed| {
+        const findings = try check(arena.allocator(), &source, .{
+            .selected = &.{ fields, tags },
+            .allowances = &.{.{ .rule = allowed.rule, .names = &.{"x"} }},
+        });
+        try std.testing.expectEqual(allowed.count, findings.len);
+    }
+}
+
 test "rules are sorted by name, and each says what it asks and where that comes from" {
     for (all, 0..) |rule, index| {
         if (index > 0) try std.testing.expect(std.mem.lessThan(u8, all[index - 1].name, rule.name));
@@ -144,6 +171,8 @@ test "rules are sorted by name, and each says what it asks and where that comes 
         for (rule.name) |character| {
             try std.testing.expect(std.ascii.isLower(character) or character == '-');
         }
+        const says_how_to_allow = std.mem.find(u8, rule.explanation, "`allow`") != null;
+        try std.testing.expectEqual(rule.could_find != null, says_how_to_allow);
     }
 }
 

@@ -129,8 +129,9 @@ const check_help =
     \\or has syntax errors. With --fix, that's after fixing, and 1 when a file can't be fixed too.
     \\
     \\A project can choose its rules in a `preen.roc` too, which is read and never run:
-    \\    preen = { on: ["<name>"], off: ["<name>"] }
+    \\    preen = { on: ["<rule>"], off: ["<rule>"] }
     \\The one in this folder is read, or else the nearest above it. Flags given here win over it.
+    \\It can also let names through, for a rule whose `preen explain <rule>` shows how.
     \\Run `preen rules` to see the rules, and which of them run.
     \\
 ;

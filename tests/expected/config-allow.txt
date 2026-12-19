@@ -1,0 +1,9 @@
+── ● one-letter-fields ─────────────────────────────────────────── View.roc:1:42
+
+`w` is a one-letter field, so name it for what it is.
+
+View := { corner : { x : F64, y : F64 }, w : F64 }.{
+                                         ^
+
+── 0 errors and 1 finding ──────────────────────────────────────────────────────
+

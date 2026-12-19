@@ -123,6 +123,7 @@ fn checkPaths(init: std.process.Init, requested: arguments.Check, printers: Prin
     );
     const outcome = try check.run(init.gpa, init.io, found, .{
         .rules = try rules.select(arena, &rules.all, choices),
+        .allowances = config.allowances,
         .fixes = requested.fixes,
         .printer = printers.reports,
         .working_folder = .cwd(),

@@ -18,6 +18,9 @@ const Tally = @import("Tally.zig");
 pub const Options = struct {
     rules: []const *const Rule,
 
+    /// What the project lets through those rules.
+    allowances: []const rules.Allowance = &.{},
+
     /// Whether to make the edits that findings have, and print only what's left.
     fixes: bool = false,
     printer: Printer,
@@ -100,6 +103,7 @@ const Session = struct {
         } } };
         const options: rules.Options = .{
             .selected = session.options.rules,
+            .allowances = session.options.allowances,
             .project = &project,
         };
         if (session.options.fixes) return session.fixFile(arena, source, options);

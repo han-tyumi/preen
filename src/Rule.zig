@@ -28,6 +28,10 @@ origin: []const u8,
 /// for is a default.
 is_default: bool,
 
+/// Whether the rule could find `name`, for a rule whose names something outside a project can
+/// spell. A project can let some of those through. Null for every other rule.
+could_find: ?*const fn (name: []const u8) bool = null,
+
 check: *const fn (pass: *Pass) Allocator.Error!void,
 
 /// The origin of a rule that Roc has no view on.
@@ -42,6 +46,9 @@ pub const Pass = struct {
     /// Where this file's imports lead, or null for a file on its own.
     project: ?*Project = null,
     rule: *const Rule,
+
+    /// What the project lets through. A rule asks `allows`.
+    allowed_names: []const []const u8 = &.{},
     findings: *std.ArrayList(Finding),
 
     pub const ReportOptions = struct { edits: []const Finding.Edit = &.{} };
@@ -58,6 +65,14 @@ pub const Pass = struct {
             .message = message,
             .edits = try pass.arena.dupe(Finding.Edit, options.edits),
         });
+    }
+
+    /// Whether the project lets this name through, so that the rule doesn't find it anywhere.
+    pub fn allows(pass: *const Pass, name: []const u8) bool {
+        for (pass.allowed_names) |allowed| {
+            if (std.mem.eql(u8, allowed, name)) return true;
+        }
+        return false;
     }
 
     /// The module that an import names, read from its own file. The import is in `importer`: this

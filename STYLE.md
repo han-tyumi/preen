@@ -66,13 +66,19 @@ Source: **Ours**. A default has to be right for every project,
 and the standard library is the most Roc there is by Roc's own authors. **Checked** against
 `Builtin.roc`.
 
-### A rule has no options and no levels
+### A rule has no levels, and no settings but names to let through
 
-A rule is on or off. It takes no settings, and a finding is a finding: there are no warnings to
-leave for later. A convention that needs a number has it in its name or its explanation.
+A rule is on or off, and a finding is a finding: there are no warnings to leave for later. What a
+rule asks for isn't a setting either. A convention that needs a number has it in its name or its
+explanation.
 
-Source: **Ours**. A finding that doesn't fail a build is one nobody has to mend, and an option
-makes two rules of one.
+The one thing a rule may take is names to let through, with `could_find`, and only when something
+outside the project can spell them, as a platform spells the fields of its records. The rule says
+which names it could find, so that a project can't list one that would do nothing.
+
+Source: **Ours**. A finding that doesn't fail a build is one nobody has to mend, and a setting makes
+two rules of one. A name that isn't the project's to change is neither, and without this it would
+turn the whole rule off. **Checked** that such a rule's explanation names `allow`.
 
 ### A rule says nothing when it can't be sure
 

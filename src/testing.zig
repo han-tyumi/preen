@@ -22,9 +22,16 @@ pub fn expectFindings(rule: *const Rule, roc: []const u8, expected: []const u8) 
 }
 
 /// A file to run a rule over, `Example.roc`, and the project's other files.
-pub const Example = struct { roc: []const u8, others: []const Project.Files.File = &.{} };
+pub const Example = struct {
+    roc: []const u8,
+    others: []const Project.Files.File = &.{},
 
-/// `expectFindings` for a rule that reads other modules. Every file has tabs as it says.
+    /// What the project lets through the rule.
+    allowed_names: []const []const u8 = &.{},
+};
+
+/// `expectFindings` for a rule that reads other modules or what the project lets through. Every
+/// file has tabs as it says.
 pub fn expectFindingsIn(rule: *const Rule, example: Example, expected: []const u8) !void {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
@@ -36,6 +43,7 @@ pub fn expectFindingsIn(rule: *const Rule, example: Example, expected: []const u
     var found: std.Io.Writer.Allocating = .init(arena.allocator());
     for (try rules.check(arena.allocator(), &source, .{
         .selected = &.{rule},
+        .allowances = &.{.{ .rule = rule, .names = example.allowed_names }},
         .project = &project,
     })) |finding| {
         const position = source.positionOf(finding.region);
