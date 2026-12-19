@@ -6,9 +6,16 @@ const Allocator = std.mem.Allocator;
 const parse = @import("parse");
 const Ast = parse.AST;
 
+const Project = @import("../Project.zig");
 const Rule = @import("../Rule.zig");
-const expectFindings = @import("../testing.zig").expectFindings;
+const Source = @import("../Source.zig");
+const testing = @import("../testing.zig");
+const expectFindings = testing.expectFindings;
+const expectFindingsIn = testing.expectFindingsIn;
 const Tree = @import("../Tree.zig");
+
+const Import = @FieldType(Ast.Statement, "import");
+const TypeDeclaration = @FieldType(Ast.Statement, "type_decl");
 
 pub const rule: Rule = .{
     .name = "argument-count",
@@ -20,9 +27,13 @@ pub const rule: Rule = .{
     \\    decide : Item, { profile : Profile, worn : List(Item), level : U64 } -> Verdict    # This
     \\    decide : Item, Profile, List(Item), U64 -> Verdict    # Not this
     \\
-    \\Options are a closed record. One with `..` is a value that has at least those fields, so it
-    \\counts as an argument. A last argument whose type is an alias, or comes from inside another
-    \\module, could be a record, so it doesn't count.
+    \\Options are a closed record, or an alias of one, in the same file or in another module of the
+    \\project. A record with `..` is a value that has at least those fields, so it counts as an
+    \\argument, and so does any other type.
+    \\
+    \\A type that could be a closed record, as far as preen can see, doesn't count: an alias of
+    \\another name, a type from a package, one inside another type of the same file, such as
+    \\`Item.Kind` in `Item.roc`, and one that isn't found.
     ,
     .origin = Rule.own_choice,
     .is_default = false,
@@ -33,12 +44,11 @@ const most_arguments = 2;
 
 fn check(pass: *Rule.Pass) Allocator.Error!void {
     const ast = pass.source.ast;
-    const tree = &pass.source.tree;
-    var signatures = tree.signatures();
+    var signatures = pass.source.tree.signatures();
     while (signatures.next()) |signature| {
         if (signature.arguments.len <= most_arguments) continue;
         const last = signature.arguments[signature.arguments.len - 1];
-        const options_count = @intFromBool(couldBeOptions(tree, last));
+        const options_count = @intFromBool(try couldBeOptions(pass, last));
         const argument_count = signature.arguments.len - options_count;
         if (argument_count <= most_arguments) continue;
         try pass.report(
@@ -53,46 +63,138 @@ fn check(pass: *Rule.Pass) Allocator.Error!void {
 }
 
 /// Whether a type is a closed record, or a name that could stand for one.
-fn couldBeOptions(tree: *const Tree, annotation: Ast.TypeAnno.Idx) bool {
+fn couldBeOptions(pass: *Rule.Pass, annotation: Ast.TypeAnno.Idx) Allocator.Error!bool {
+    const tree = &pass.source.tree;
+    const store = &tree.ast.store;
     var named = tree.typeWithoutParentheses(annotation);
     if (named == .apply) {
-        const parts = tree.ast.store.typeAnnoSlice(named.apply.args);
-        named = tree.typeWithoutParentheses(parts[0]);
+        named = tree.typeWithoutParentheses(store.typeAnnoSlice(named.apply.args)[0]);
     }
-    return switch (named) {
+    switch (named) {
+        .record => |record| return record.ext == .closed,
+        .ty => |name| {
+            var names: std.ArrayList([]const u8) = .empty;
+            for (store.tokenSlice(name.qualifiers)) |qualifier| {
+                try names.append(pass.arena, nameAt(tree.ast, qualifier));
+            }
+            try names.append(pass.arena, nameAt(tree.ast, name.token));
+            return couldBeAlias(pass, names.items);
+        },
+        else => return false,
+    }
+}
+
+/// Whether a type's name, in its parts between dots, could be an alias of a record. One without
+/// dots that's neither declared nor imported here is `Builtin`'s, which has no such alias.
+fn couldBeAlias(pass: *Rule.Pass, names: []const []const u8) Allocator.Error!bool {
+    const tree = &pass.source.tree;
+    const has_dots = names.len > 1;
+    var is_imported = false;
+    var statements = tree.every(.statement);
+    while (statements.next()) |statement| switch (statement.value) {
+        .type_decl => |declaration| {
+            const declared = tree.nameOf(statement.value) orelse continue;
+            if (!std.mem.eql(u8, tree.ast.resolve(declared), names[0])) continue;
+            if (has_dots or standsForOptions(tree, declaration)) return true;
+        },
+        .import => |import| {
+            const path = try importedPath(pass, import, names) orelse continue;
+            is_imported = true;
+
+            // The module's own type never is, as Roc doesn't let it be an alias.
+            if (path.len == 0) continue;
+            const module = try pass.module(import.target) orelse return true;
+            const module_name = tree.ast.resolve(import.target.module_name_tok);
+            const declaration = declarationIn(module, module_name, path) orelse return true;
+            if (standsForOptions(&module.tree, declaration)) return true;
+        },
+        else => {},
+    };
+    return has_dots and !is_imported;
+}
+
+/// Whether a type is an alias of a closed record, or of a name that could be one.
+fn standsForOptions(tree: *const Tree, declaration: TypeDeclaration) bool {
+    if (declaration.kind != .alias) return false;
+    return switch (tree.typeWithoutParentheses(declaration.anno)) {
         .record => |record| record.ext == .closed,
-        .ty => |name| name.qualifiers.span.len > 0 or
-            couldBeAlias(tree, tree.ast.resolve(name.token)),
+        .ty, .apply => true,
         else => false,
     };
 }
 
-/// Whether a type's name could be an alias of a record: one this file has, or a type from inside
-/// another module. The module's own type never is, as Roc doesn't let it be an alias.
-fn couldBeAlias(tree: *const Tree, name: []const u8) bool {
-    var statements = tree.every(.statement);
-    while (statements.next()) |statement| switch (statement.value) {
+/// Where a type named here is inside the module that `import` names: the types to go through, from
+/// the module's own, which isn't one of them. Null when the name isn't from this import.
+fn importedPath(
+    pass: *Rule.Pass,
+    import: Import,
+    names: []const []const u8,
+) Allocator.Error!?[]const []const u8 {
+    const ast = pass.source.ast;
+    const target = import.target;
+    var path: std.ArrayList([]const u8) = .empty;
+    if (target.nested_start_tok) |start| {
+        for (start..start + target.nested_len) |token| {
+            try path.append(pass.arena, nameAt(ast, @intCast(token)));
+        }
+    }
+    const imported = nameAt(ast, import.alias_tok orelse target.lastToken());
+    if (!std.mem.eql(u8, imported, names[0])) {
+        const exposed = exposedAs(ast, import, names[0]) orelse return null;
+        try path.append(pass.arena, exposed);
+    }
+    try path.appendSlice(pass.arena, names[1..]);
+    return path.items;
+}
+
+/// The name in its module of a type that `import` brings in as `name`.
+fn exposedAs(ast: *const Ast, import: Import, name: []const u8) ?[]const u8 {
+    for (ast.store.exposedItemSlice(import.exposes)) |index| {
+        const exposed, const brought_in = switch (ast.store.getExposedItem(index)) {
+            .upper_ident => |item| .{ item.ident, item.as orelse item.ident },
+            .upper_ident_star => |item| .{ item.ident, item.ident },
+            .lower_ident, .malformed => continue,
+        };
+        if (std.mem.eql(u8, nameAt(ast, brought_in), name)) return nameAt(ast, exposed);
+    }
+    return null;
+}
+
+/// The type that `path` leads to through the blocks of types, from the one named after the module.
+/// Roc lets no other type out of a module.
+fn declarationIn(
+    module: *const Source,
+    module_name: []const u8,
+    path: []const []const u8,
+) ?TypeDeclaration {
+    const statements = module.ast.store.getFile().statements;
+    var declaration = declarationNamed(module, statements, module_name) orelse return null;
+    for (path) |name| {
+        const associated = declaration.associated orelse return null;
+        declaration = declarationNamed(module, associated.statements, name) orelse return null;
+    }
+    return declaration;
+}
+
+fn declarationNamed(
+    module: *const Source,
+    statements: Ast.Statement.Span,
+    name: []const u8,
+) ?TypeDeclaration {
+    const store = &module.ast.store;
+    for (store.statementSlice(statements)) |index| switch (store.getStatement(index)) {
         .type_decl => |declaration| {
-            if (declaration.kind != .alias) continue;
-            const declared = tree.nameOf(statement.value) orelse continue;
-            if (!std.mem.eql(u8, tree.ast.resolve(declared), name)) continue;
-            switch (tree.typeWithoutParentheses(declaration.anno)) {
-                .record => |record| if (record.ext == .closed) return true,
-                .ty, .apply => return true,
-                else => {},
-            }
-        },
-        .import => |import| {
-            const inside = import.target.nested_start_tok orelse
-                (import.alias_tok orelse import.target.module_name_tok) + 1;
-            for (inside..import.region.end) |token| {
-                const imported = std.mem.trimStart(u8, tree.ast.resolve(@intCast(token)), ".");
-                if (std.mem.eql(u8, imported, name)) return true;
-            }
+            const declared = module.tree.nameOf(.{ .type_decl = declaration }) orelse continue;
+            if (std.mem.eql(u8, module.ast.resolve(declared), name)) return declaration;
         },
         else => {},
     };
-    return false;
+    return null;
+}
+
+/// A name without the dot before it, which the tokens of a path have.
+fn nameAt(ast: *const Ast, token: Ast.Token.Idx) []const u8 {
+    return std.mem.trimStart(u8, ast.resolve(token), ".");
 }
 
 test "more than two arguments before the options record are found" {
@@ -174,6 +276,138 @@ test "two arguments and options, in parentheses or not, are fine" {
         \\}
         \\
     , "");
+}
+
+const other_modules = [_]Project.Files.File{
+    .{ .path = "Worn.roc", .text =
+    \\Worn := { level : U64 }.{
+    \\    Slot : [Shelf, Window]
+    \\    Class := { level : U64 }
+    \\    Options : { level : U64 }
+    \\    Wrapped(item) : ({ level : item })
+    \\    Same : Options
+    \\    Open(others) : { level : U64, ..others }
+    \\
+    \\    Inner :: [].{
+    \\        Kind : [Left, Right]
+    \\        Options : [On, Off]
+    \\    }
+    \\}
+    \\
+    \\Outside : [Left, Right]
+    \\
+    },
+    .{ .path = "shop/Verdict.roc", .text =
+    \\Verdict :: [].{
+    \\    Settings : { level : U64 }
+    \\    Answer : (Bool, Bool)
+    \\}
+    \\
+    },
+    .{ .path = "Broken.roc", .text = "Broken :: [].{\n    Kind : [Left, Right]\n" },
+};
+
+test "a last argument that another module shows isn't options counts" {
+    try expectFindingsIn(&rule, .{
+        .others = &other_modules,
+        .roc =
+        \\import Worn exposing [Slot.*, Class as Rank, Inner]
+        \\import Worn.Inner as Within exposing [Options]
+        \\import shop/Verdict.Answer
+        \\
+        \\first : Item, Profile, Worn.Slot -> Verdict
+        \\second : Item, Profile, (Worn.Class) -> Verdict
+        \\third : Item, Profile, Worn.Inner.Kind -> Verdict
+        \\fourth : Item, Profile, Slot -> Verdict
+        \\fifth : Item, Profile, Rank -> Verdict
+        \\sixth : Item, Profile, Inner.Kind -> Verdict
+        \\seventh : Item, Profile, Within.Kind -> Verdict
+        \\eighth : Item, Profile, Within -> Verdict
+        \\ninth : Item, Profile, Options -> Verdict
+        \\tenth : Item, Profile, Answer -> Verdict
+        \\last : Item, Profile, Worn.Open({ name : Str }) -> Verdict
+        \\
+        ,
+    },
+        \\5:1: `first` takes 3 arguments before any options, so all but two go in a record, last
+        \\6:1: `second` takes 3 arguments before any options, so all but two go in a record, last
+        \\7:1: `third` takes 3 arguments before any options, so all but two go in a record, last
+        \\8:1: `fourth` takes 3 arguments before any options, so all but two go in a record, last
+        \\9:1: `fifth` takes 3 arguments before any options, so all but two go in a record, last
+        \\10:1: `sixth` takes 3 arguments before any options, so all but two go in a record, last
+        \\11:1: `seventh` takes 3 arguments before any options, so all but two go in a record, last
+        \\12:1: `eighth` takes 3 arguments before any options, so all but two go in a record, last
+        \\13:1: `ninth` takes 3 arguments before any options, so all but two go in a record, last
+        \\14:1: `tenth` takes 3 arguments before any options, so all but two go in a record, last
+        \\15:1: `last` takes 3 arguments before any options, so all but two go in a record, last
+        \\
+    );
+}
+
+test "a last argument that another module shows could be options is fine" {
+    try expectFindingsIn(&rule, .{
+        .others = &other_modules,
+        .roc =
+        \\import Worn exposing [Wrapped, Options as Choices]
+        \\import shop/Verdict.Settings
+        \\
+        \\first : Item, Profile, Worn.Options -> Verdict
+        \\second : Item, Profile, Wrapped(U64) -> Verdict
+        \\third : Item, Profile, Worn.Same -> Verdict
+        \\fourth : Item, Profile, Settings -> Verdict
+        \\fifth : Item, Profile, Choices -> Verdict
+        \\
+        \\## Three before the options.
+        \\sixth : Item, Profile, Worn.Slot, Worn.Options -> Verdict
+        \\
+        ,
+    },
+        \\11:1: `sixth` takes 3 arguments before any options, so all but two go in a record, last
+        \\
+    );
+}
+
+test "a last argument whose type isn't found could be options" {
+    try expectFindingsIn(&rule, .{
+        .others = &other_modules,
+        .roc =
+        \\import Worn exposing [Missing]
+        \\import Gone exposing [Slot]
+        \\import Broken exposing [Kind.*]
+        \\import json.Worn as Json
+        \\
+        \\first : Item, Profile, Worn.Outside -> Verdict
+        \\second : Item, Profile, Worn.Slot.Kind -> Verdict
+        \\third : Item, Profile, Missing -> Verdict
+        \\fourth : Item, Profile, Slot -> Verdict
+        \\fifth : Item, Profile, Broken.Kind -> Verdict
+        \\sixth : Item, Profile, Json.Slot -> Verdict
+        \\seventh : Item, Profile, Str.Problem -> Verdict
+        \\eighth : Item, Profile, Kind -> Verdict
+        \\
+        ,
+    }, "");
+}
+
+test "a last argument with a name that this file also declares could be options" {
+    try expectFindingsIn(&rule, .{
+        .others = &other_modules,
+        .roc =
+        \\import Worn exposing [Slot]
+        \\
+        \\Module :: [].{
+        \\    Slot : { level : U64 }
+        \\
+        \\    Worn :: [].{
+        \\        Class : { level : U64 }
+        \\    }
+        \\
+        \\    first : Item, Profile, Slot -> Verdict
+        \\    second : Item, Profile, Worn.Class -> Verdict
+        \\}
+        \\
+        ,
+    }, "");
 }
 
 test "a last argument whose name could stand for a record of options is fine" {

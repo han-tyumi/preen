@@ -1,0 +1,10 @@
+── ● argument-count ──────────────────────────────────────── shop/Order.roc:10:2
+
+`is_cheap` takes 3 arguments before any options, so all but two go in a record,
+last.
+
+is_cheap : U64, U64, Rate.Kind -> Bool
+^^^^^^^^
+
+── 0 errors and 1 finding ─────────────────────────────────────── shop/Order.roc
+

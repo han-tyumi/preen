@@ -90,6 +90,12 @@ pub const cases = [_]Case{
         .prints_to = .errors,
     },
     .{
+        .name = "type-in-another-module",
+        .arguments = &.{ "check", "--rule=argument-count", "shop/Order.roc" },
+        .exit_code = 2,
+        .prints_to = .errors,
+    },
+    .{
         .name = "unknown-rule",
         .arguments = &.{ "check", "--no-rule=void-modules", "shop" },
         .exit_code = 1,

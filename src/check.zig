@@ -265,6 +265,30 @@ test "only the rules that are on are run, over every file" {
     try expectRun(.{ .files = &value_files, .paths = &paths }, .{ .tally = .{} });
 }
 
+test "a rule reads the modules a file imports, which don't have to be checked themselves" {
+    const files_of_two = [_]File{
+        .{ .name = "Item.roc", .text = "Item :: [].{ Kind : [Left, Right] }\n" },
+        .{
+            .name = "Shop.roc",
+            .text =
+            \\import Item
+            \\
+            \\buy : U64, U64, Item.Kind -> U64
+            \\sell : U64, U64, Gone.Kind -> U64
+            \\
+            ,
+        },
+    };
+    for ([_]bool{ false, true }) |fixes| {
+        try expectRun(.{
+            .files = &files_of_two,
+            .paths = &.{"Shop.roc"},
+            .rules = &.{rules.named("argument-count").?},
+            .fixes = fixes,
+        }, .{ .tally = .{ .findings = 1 } });
+    }
+}
+
 test "a file that's missing or broken isn't run over, and doesn't stop the rest" {
     for ([_]bool{ false, true }) |fixes| {
         try expectRun(.{
