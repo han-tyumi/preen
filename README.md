@@ -9,7 +9,7 @@ preen isn't part of Roc, and Roc's authors haven't endorsed it.
 conventions a project has chosen. Each rule says where its convention comes from. The few that
 Roc's own documents ask for run by default, and a project turns the rest on by name.
 
-There are no comments that silence it and no config file, as Roc has neither.
+There are no comments that silence it, as Roc has none.
 
 ```
 preen check src                     # every .roc file in src, against the default rules
@@ -17,6 +17,19 @@ preen check --rule=<name> src       # and a rule that isn't a default
 preen check --no-rule=<name> src    # without one of the defaults
 preen check --fix src               # mend what can be, and show what's left
 ```
+
+A project writes its choice in a file named `preen.roc`:
+
+```roc
+# The conventions this project keeps, beyond preen's defaults.
+preen = {
+	on: ["argument-count", "callers-first"],
+	off: ["void-module"],
+}
+```
+
+preen reads it as data and never runs it. It takes the one in the folder it's run in, or else the
+nearest above, and flags win over it.
 
 `preen rules` lists the rules, `preen explain <rule>` says why one is there, and `preen help` has the
 rest. It prints and exits as `roc check` does:

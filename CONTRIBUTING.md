@@ -28,6 +28,8 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 `roc` package. `zig build` unpacks the compiler's source under `zig-pkg/`, where you can read it.
 
 - `src/main.zig` runs a command, and `src/arguments.zig` reads which one was asked for.
+- `src/Config.zig` finds a project's `preen.roc`, and `src/config_record.zig` reads the rules it
+  chooses.
 - `src/discovery.zig` finds the files to check, and `src/check.zig` runs the rules over them.
 - `src/fix.zig` mends a file a pass at a time, `src/edits.zig` makes the edits of one pass, and
   `src/files.zig` writes what comes out.
@@ -54,8 +56,9 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `src/testing.zig` is what rules' tests share.
 - `tests/command_line.zig` is what the built `preen` is run with in tests, over the Roc files in
   `tests/fixtures`. What each run must print is in `tests/expected`.
+- `tests/config.zig` runs `preen` with configs that a list of arguments isn't enough for.
 - `tests/fixes.zig` runs `preen check --fix` over copies of `tests/fixes/before`, which must become
-  `tests/fixes/after`. `tests/Runner.zig` is what it and the next one run `preen` with.
+  `tests/fixes/after`. `tests/Runner.zig` is what it and the ones beside it run `preen` with.
 - `tests/streams.zig` runs the built `preen` where output can be lost: a shared file and a full pipe.
 - `tests/versions.zig` checks that `mise.toml`, `build.zig.zon`, the README and `preen version` name
   the same versions.
@@ -74,8 +77,9 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - **No comments that silence it.** Roc has none for its own warnings, and elm-review's author
   wrote up [how they make such a tool worse](https://jfmengels.net/disable-comments/). So a rule has
   to be right every time, or stay quiet.
-- **No config file.** Roc has none. Which rules run is said on the command line, in the project's
-  own task. If that stops being enough, the config will be a Roc file, never TOML or JSON.
+- **The config is a Roc file, read as data and never run.** The people who use preen read Roc, its
+  parser is already here, and `roc fmt` lays the file out. TOML or JSON would be a second language,
+  and another parser. `roc-policy` [reads its policy the same way](https://github.com/lukewilliamboswell/roc-automation/blob/main/docs/policy.adoc).
 - **Reports are Roc's own.** preen prints through the compiler's `reporting` module and exits as
   `roc check` does, so it reads like the tool beside it.
 
