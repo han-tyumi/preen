@@ -25,11 +25,12 @@ pub const rule: Rule = .{
     \\
     \\A comment after code on its line needs none, and neither does a `###` header, a Markdown
     \\heading in a doc comment (`## # Usage`), code in a comment or a `#!` on a file's first line.
-    \\Words alone are a sentence, also where they'd be Roc as well, as `# crash here` and
-    \\`# Note: unused` are.
+    \\Words alone are a sentence, also where they'd be Roc as well, as `# crash here`,
+    \\`# Note: unused` and `# See: Item` are.
     \\
     \\Taken for code are `# empty : a`, as `roc fmt` writes an annotation with a space before its
-    \\colon, and `# spellchecker:off`, which has none after it.
+    \\colon, and `# spellchecker:off`, which has none after it. A line in a doc comment that starts
+    \\with `#` and a space is a heading, as it is in Markdown, also below other lines.
     \\
     \\A comment that was commented out, such as `# # Twice a number.`, still ends as a sentence.
     ,
@@ -174,20 +175,25 @@ fn isOnlyWords(source: Source) bool {
     const tokens = source.ast.tokens.tokens;
     for (tokens.items(.tag), tokens.items(.region), 0..) |tag, region, index| {
         if (tag == .OpColon and isAfterLabel(source, index)) continue;
-        for (source.textOf(region)) |byte| {
+
+        // An effectful name ends in `!`, as `look!` does. On its own, `!` is Roc's `not`.
+        const text = source.textOf(region);
+        const is_name = text.len > 0 and std.ascii.isAlphabetic(text[0]);
+        const word = if (is_name) std.mem.trimEnd(u8, text, "!") else text;
+        for (word) |byte| {
             if (!std.ascii.isAlphanumeric(byte) and byte != '_') return false;
         }
     }
     return true;
 }
 
-/// Whether a colon is written as in words, right after one and with a space before the next, which
-/// is a small one as no type's name is. `roc fmt` puts a space before an annotation's colon, and a
-/// line for a tool, such as `spellchecker:off`, has none at all.
+/// Whether a colon is written as in words, right after one and with a space before the next.
+/// `roc fmt` puts a space before an annotation's colon, and a line for a tool, such as
+/// `spellchecker:off`, has none at all.
 fn isAfterLabel(source: Source, colon: usize) bool {
     const regions = source.ast.tokens.tokens.items(.region);
-    return source.ast.tokens.tokens.items(.tag)[colon + 1] == .LowerIdent and
-        regions[colon - 1].end.offset == regions[colon].start.offset and
+    if (colon == 0 or colon + 1 == regions.len) return false;
+    return regions[colon - 1].end.offset == regions[colon].start.offset and
         regions[colon].end.offset < regions[colon + 1].start.offset;
 }
 
@@ -294,7 +300,7 @@ test "a header, a line for the shell and code aren't sentences" {
     , "");
 }
 
-test "a label and one small word are a sentence, and an annotation is code" {
+test "a label and one word are a sentence, and an annotation is code" {
     try expectFindings(&rule,
         \\# Note: unused
         \\first = 1
@@ -303,9 +309,17 @@ test "a label and one small word are a sentence, and an annotation is code" {
         \\# todo: later
         \\second = 2
         \\
+        \\# Note: Unused
+        \\third = 3
+        \\
+        \\# look!: unused
+        \\fourth = 4
+        \\
     ,
         \\1:1: a comment on a line of its own is a sentence, so it ends with a full stop
         \\5:1: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\8:1: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\11:1: a comment on a line of its own is a sentence, so it ends with a full stop
         \\
     );
     try expectFindings(&rule,
@@ -318,8 +332,17 @@ test "a label and one small word are a sentence, and an annotation is code" {
         \\# five : U64
         \\third = 3
         \\
-        \\# Level: U64
+        \\# Level : U64
         \\fourth = 4
+        \\
+        \\# Level: List(U64)
+        \\levels = []
+        \\
+        \\# note:unused
+        \\note = 0
+        \\
+        \\# expect !done
+        \\done = Bool.false
         \\
         \\# Shape : { level : U64 }
         \\fifth = 5
