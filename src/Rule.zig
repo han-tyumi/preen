@@ -4,8 +4,10 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 
 const base = @import("base");
+const parse = @import("parse");
 
 const Finding = @import("Finding.zig");
+const Project = @import("Project.zig");
 const Source = @import("Source.zig");
 
 const Rule = @This();
@@ -36,6 +38,9 @@ pub const Pass = struct {
     /// Freed when the whole check is over, so a message needs no `free`.
     arena: Allocator,
     source: *const Source,
+
+    /// Where this file's imports lead, or null for a file on its own.
+    project: ?*Project = null,
     rule: *const Rule,
     findings: *std.ArrayList(Finding),
 
@@ -53,5 +58,15 @@ pub const Pass = struct {
             .message = message,
             .edits = try pass.arena.dupe(Finding.Edit, options.edits),
         });
+    }
+
+    /// The module that one of this file's imports names, read from its own file. Null when a rule
+    /// can't know what's in it: it's from a package or the platform, or it can't be found or read.
+    pub fn module(
+        pass: *Pass,
+        target: parse.AST.ImportTarget,
+    ) Allocator.Error!?*const Source {
+        const project = pass.project orelse return null;
+        return project.module(pass.source, target);
     }
 };

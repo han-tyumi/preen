@@ -5,6 +5,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 
 const Finding = @import("Finding.zig");
+const Project = @import("Project.zig");
 const Rule = @import("Rule.zig");
 const rules = @import("rules.zig");
 const Source = @import("Source.zig");
@@ -17,12 +18,26 @@ const spaces_for_a_tab = "    ";
 /// Every four spaces a line of `roc` starts with stand for a tab, which is how `roc fmt` indents
 /// and which Zig's multiline strings can't hold.
 pub fn expectFindings(rule: *const Rule, roc: []const u8, expected: []const u8) !void {
+    try expectFindingsIn(rule, .{ .roc = roc }, expected);
+}
+
+/// A file to run a rule over, `Example.roc`, and the project's other files.
+pub const Example = struct { roc: []const u8, others: []const Project.Files.File = &.{} };
+
+/// `expectFindings` for a rule that reads other modules. Every file has tabs as it says.
+pub fn expectFindingsIn(rule: *const Rule, example: Example, expected: []const u8) !void {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
-    const source = try parsed(arena.allocator(), roc);
+    const source = try parsed(arena.allocator(), example.roc);
+    const others = try arena.allocator().dupe(Project.Files.File, example.others);
+    for (others) |*file| file.text = try withTabs(arena.allocator(), file.text);
+    var project: Project = .{ .arena = arena.allocator(), .files = .{ .given = others } };
 
     var found: std.Io.Writer.Allocating = .init(arena.allocator());
-    for (try rules.check(arena.allocator(), &source, &.{rule})) |finding| {
+    for (try rules.check(arena.allocator(), &source, .{
+        .selected = &.{rule},
+        .project = &project,
+    })) |finding| {
         const position = source.positionOf(finding.region);
         try found.writer.print("{d}:{d}: {s}\n", .{
             position.line,
@@ -56,7 +71,7 @@ fn parsed(arena: Allocator, roc: []const u8) !Source {
 /// The text of a file after every edit `rule` has for it. Edits that overlap fail the test.
 fn withEdits(arena: Allocator, source: *const Source, rule: *const Rule) ![]const u8 {
     var edits: std.ArrayList(Finding.Edit) = .empty;
-    for (try rules.check(arena, source, &.{rule})) |finding| {
+    for (try rules.check(arena, source, .{ .selected = &.{rule} })) |finding| {
         try edits.appendSlice(arena, finding.edits);
     }
     std.mem.sort(Finding.Edit, edits.items, {}, startsBefore);

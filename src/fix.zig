@@ -43,15 +43,15 @@ pub const Problem = struct {
     };
 };
 
-/// Runs `selected` rules over a file that has no syntax errors, and mends it.
+/// Runs the selected rules over a file that has no syntax errors, and mends it.
 pub fn run(
     arena: Allocator,
     original: Source,
-    selected: []const *const Rule,
+    options: rules.Options,
 ) Allocator.Error!Result {
     var result: Result = .{
         .source = original,
-        .findings = try rules.check(arena, &original, selected),
+        .findings = try rules.check(arena, &original, options),
         .fix_count = 0,
         .problem = null,
     };
@@ -71,7 +71,7 @@ pub fn run(
             return result;
         }
         result.source = source;
-        result.findings = try rules.check(arena, &source, selected);
+        result.findings = try rules.check(arena, &source, options);
         result.fix_count += edited.applied.len;
     }
 
@@ -151,7 +151,7 @@ fn expectResult(text: []const u8, selected: []const *const Rule, expected: Expec
     const source: Source = try .init(arena.allocator(), "Example.roc", text);
     try std.testing.expect(!source.hasSyntaxErrors());
 
-    const result = try run(arena.allocator(), source, selected);
+    const result = try run(arena.allocator(), source, .{ .selected = selected });
     try std.testing.expectEqualStrings(expected.text, result.source.text);
     try std.testing.expectEqual(expected.fix_count, result.fix_count);
     try std.testing.expectEqual(expected.finding_count, result.findings.len);

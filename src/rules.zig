@@ -4,6 +4,7 @@ const std = @import("std");
 const Allocator = std.mem.Allocator;
 
 const Finding = @import("Finding.zig");
+const Project = @import("Project.zig");
 const Rule = @import("Rule.zig");
 const argument_count = @import("rules/argument_count.zig");
 const callers_first = @import("rules/callers_first.zig");
@@ -58,18 +59,26 @@ pub fn named(name: []const u8) ?*const Rule {
     return null;
 }
 
-/// What `selected` rules find in a file, in the order of the file. The findings live in `arena`.
+pub const Options = struct {
+    selected: []const *const Rule,
+
+    /// Where the file's imports lead, or null for a file on its own.
+    project: ?*Project = null,
+};
+
+/// What the selected rules find in a file, in its order. The findings live in `arena`.
 /// A file with syntax errors has no tree to trust, so check `source.hasSyntaxErrors` first.
 pub fn check(
     arena: Allocator,
     source: *const Source,
-    selected: []const *const Rule,
+    options: Options,
 ) Allocator.Error![]Finding {
     var findings: std.ArrayList(Finding) = .empty;
-    for (selected) |rule| {
+    for (options.selected) |rule| {
         var pass: Rule.Pass = .{
             .arena = arena,
             .source = source,
+            .project = options.project,
             .rule = rule,
             .findings = &findings,
         };
@@ -132,7 +141,7 @@ test "a default rule finds only the listed places in Roc's standard library" {
     for (all) |rule| {
         if (rule.is_default) try defaults.append(arena.allocator(), rule);
     }
-    const findings = try check(arena.allocator(), &source, defaults.items);
+    const findings = try check(arena.allocator(), &source, .{ .selected = defaults.items });
     var is_found: [stragglers.len]bool = @splat(false);
     var unexpected: usize = 0;
     for (findings) |finding| {

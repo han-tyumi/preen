@@ -9,6 +9,7 @@ const files = @import("files.zig");
 const Finding = @import("Finding.zig");
 const fix = @import("fix.zig");
 const Printer = @import("Printer.zig");
+const Project = @import("Project.zig");
 const Rule = @import("Rule.zig");
 const rules = @import("rules.zig");
 const Source = @import("Source.zig");
@@ -32,9 +33,6 @@ pub const Outcome = struct {
     /// The files that were written, in the order they were checked. The caller frees them.
     fixed: []const Printer.Fixed,
 };
-
-/// The compiler holds places in a file in 32 bits.
-const largest_file: std.Io.Limit = .limited(std.math.maxInt(u32));
 
 /// Prints a report for each finding, and for each error in a file that can't be read, parsed, fixed
 /// or written. No rule runs over a file that can't be read or parsed. Returns how many of each
@@ -77,7 +75,7 @@ const Session = struct {
             session.io,
             path,
             arena,
-            largest_file,
+            Source.largest_file,
         ) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             else => |reason| {
@@ -96,19 +94,28 @@ const Session = struct {
             session.tally.errors += try printer.printSyntaxErrors(arena, &source);
             return 0;
         }
-        if (session.options.fixes) return session.fixFile(arena, source);
+        var project: Project = .{ .arena = arena, .files = .{ .folder = .{
+            .io = session.io,
+            .working_folder = session.options.working_folder,
+        } } };
+        const options: rules.Options = .{
+            .selected = session.options.rules,
+            .project = &project,
+        };
+        if (session.options.fixes) return session.fixFile(arena, source, options);
 
-        try session.printFindings(
-            arena,
-            &source,
-            try rules.check(arena, &source, session.options.rules),
-        );
+        try session.printFindings(arena, &source, try rules.check(arena, &source, options));
         return 0;
     }
 
-    fn fixFile(session: *Session, arena: Allocator, original: Source) Printer.Error!usize {
+    fn fixFile(
+        session: *Session,
+        arena: Allocator,
+        original: Source,
+        options: rules.Options,
+    ) Printer.Error!usize {
         const printer = session.options.printer;
-        const result = try fix.run(arena, original, session.options.rules);
+        const result = try fix.run(arena, original, options);
         const is_changed = !std.mem.eql(u8, original.text, result.source.text);
         if (is_changed) {
             files.replace(session.io, session.options.working_folder, .{
@@ -120,7 +127,7 @@ const Session = struct {
                 try session.printFindings(
                     arena,
                     &original,
-                    try rules.check(arena, &original, session.options.rules),
+                    try rules.check(arena, &original, options),
                 );
                 return 0;
             };

@@ -43,6 +43,8 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
   its type's name or after `|>`.
 - `src/binding.zig` finds what a name stands for where it's used, and the type its file gives it, and
   lists every use of what a file defines.
+- `src/Project.zig` finds and reads the other modules of the project a file is in, where Roc looks
+  for them, for a rule that needs what another file declares.
 - `src/Rule.zig` is what a rule is, and `Rule.Pass` is what its check reads and reports to.
 - `src/Finding.zig` is one thing a rule found, with the edits that would mend it.
 - `src/rules.zig` lists every rule and runs them over a file.

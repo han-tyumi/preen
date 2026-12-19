@@ -22,6 +22,9 @@ tree: Tree,
 /// Every comment, in order.
 comments: []const Comment,
 
+/// The compiler holds places in a file in 32 bits.
+pub const largest_file: std.Io.Limit = .limited(std.math.maxInt(u32));
+
 /// A place in a file, counted from one as editors count.
 pub const Position = struct { line: u32, column: u32 };
 
