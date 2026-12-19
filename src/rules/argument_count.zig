@@ -32,9 +32,10 @@ pub const rule: Rule = .{
     \\argument, and so does any other type.
     \\
     \\A type that could be a closed record, as far as preen can see, doesn't count: one inside a
-    \\package's module, such as `Json.Options`, one that isn't found, and an alias that ends at a
-    \\type variable or at a record with one, such as `More(others) : { level : U64, ..others }`. Nor
-    \\does a name that leads through more than 32 aliases.
+    \\package's module, such as `Json.Options`, one that isn't found, a type of the app's that a
+    \\platform's header names, and an alias that ends at a type variable or at a record with one,
+    \\such as `More(others) : { level : U64, ..others }`. Nor does a name that leads through more
+    \\than 32 aliases.
     ,
     .origin = Rule.own_choice,
     .is_default = false,
@@ -73,6 +74,7 @@ fn couldBeOptions(pass: *Rule.Pass, annotation: Ast.TypeAnno.Idx) Allocator.Erro
         .ty, .apply => try Name.init(pass.arena, pass.source, annotation),
         else => return false,
     };
+    if (isRequired(name)) return true;
     var aliased: std.ArrayList(Type) = .empty;
     try aliased.appendSlice(pass.arena, try aliasedBy(pass, name) orelse return true);
     var followed: usize = 0;
@@ -697,7 +699,7 @@ test "an alias with a name that the file declares twice is fine if either could 
     );
 }
 
-test "an alias of a type that a platform's header names could be options" {
+test "a type that a platform's header names could be options, and so could an alias of it" {
     try expectFindings(&rule,
         \\platform ""
         \\    requires {
@@ -718,6 +720,8 @@ test "an alias of a type that a platform's header names could be options" {
         \\event : Item, Profile, Event -> Verdict
         \\
         \\number : Item, Profile, Number -> Verdict
+        \\
+        \\direct : Item, Profile, Model -> Verdict
         \\
     ,
         \\19:1: `number` takes 3 arguments before any options, so all but two go in a record, last
