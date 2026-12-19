@@ -199,6 +199,30 @@ pub fn isAnnotatedBy(tree: *const Tree, definition: Ast.Statement, previous: Ast
     return std.mem.eql(u8, tree.ast.resolve(name), tree.ast.resolve(previous.type_anno.name));
 }
 
+/// The statement after another, in the same file or block.
+pub fn statementAfter(tree: *const Tree, statement: Node.Index) ?Node {
+    const position = @backingInt(statement);
+    const depth = tree.nodes[position].depth;
+    for (tree.nodes[position + 1 ..]) |node| {
+        if (node.depth <= depth) return if (node.depth == depth) node else null;
+    }
+    return null;
+}
+
+/// A type with the parentheses around it, which only group it.
+pub fn withParentheses(tree: *const Tree, annotation: Node) Node {
+    var outer = annotation;
+    while (tree.parentOf(outer)) |parent| {
+        const is_group = switch (parent.syntax) {
+            .type_annotation => |index| tree.ast.store.getTypeAnno(index) == .parens,
+            .statement, .expression, .pattern => false,
+        };
+        if (!is_group) break;
+        outer = parent;
+    }
+    return outer;
+}
+
 /// A type without the parentheses around it, which only group it.
 pub fn typeWithoutParentheses(tree: *const Tree, annotation: Ast.TypeAnno.Idx) Ast.TypeAnno {
     var inner = tree.ast.store.getTypeAnno(annotation);
@@ -836,6 +860,68 @@ test "a statement's name, and the annotation right before a definition" {
         const is_annotated = source.tree.isAnnotatedBy(statement, previous);
         try std.testing.expectEqual(wanted.is_annotated, is_annotated);
     }
+}
+
+test "the statement after another is in the same file or block" {
+    const text =
+        \\first : U64
+        \\first = {
+        \\    inner = 1
+        \\    inner
+        \\}
+        \\
+        \\Second := [].{
+        \\    member : U64
+        \\}
+        \\
+        \\third = 3
+        \\
+    ;
+    const expected = [_]?[]const u8{
+        "first = {",
+        "Second := [].{",
+        "inner",
+        null,
+        "third = 3",
+        null,
+        null,
+    };
+    var source: Source = try .init(std.testing.allocator, "Example.roc", text);
+    defer source.deinit(std.testing.allocator);
+    try std.testing.expect(!source.hasSyntaxErrors());
+
+    var count: usize = 0;
+    for (source.tree.nodes, 0..) |node, position| {
+        if (node.syntax != .statement) continue;
+        errdefer std.debug.print("after {s}\n", .{source.textOf(node.region)});
+        const next = source.tree.statementAfter(@fromBackingInt(@intCast(position)));
+        if (expected[count]) |start| {
+            const after = next orelse return error.TestExpectedEqual;
+            try std.testing.expectStringStartsWith(source.textOf(after.region), start);
+        } else try std.testing.expectEqual(null, next);
+        count += 1;
+    }
+    try std.testing.expectEqual(expected.len, count);
+}
+
+test "a type with the parentheses around it" {
+    const text =
+        \\run : (((U64)) -> Str)
+        \\
+    ;
+    const expected = [_][]const u8{
+        "(((U64)) -> Str)", "(((U64)) -> Str)", "((U64))", "((U64))", "((U64))", "Str",
+    };
+    var source: Source = try .init(std.testing.allocator, "Example.roc", text);
+    defer source.deinit(std.testing.allocator);
+    try std.testing.expect(!source.hasSyntaxErrors());
+
+    var annotations = source.tree.every(.type_annotation);
+    for (expected) |wanted| {
+        const outer = source.tree.withParentheses(annotations.next().?.node);
+        try std.testing.expectEqualStrings(wanted, source.textOf(outer.region));
+    }
+    try std.testing.expectEqual(null, annotations.next());
 }
 
 test "signatures are the annotated functions at the top level and in types' blocks" {

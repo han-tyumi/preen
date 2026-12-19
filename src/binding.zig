@@ -22,14 +22,22 @@ pub const Definition = struct {
 pub const Binding = union(enum) {
     definition: Definition,
 
-    /// The name is a whole argument of a lambda. This is its type, if the lambda's definition says.
-    argument: ?Ast.TypeAnno.Idx,
+    /// The name is a whole argument of a lambda.
+    argument: Argument,
+
+    pub const Argument = struct {
+        /// The argument's type, if the lambda's definition says.
+        annotation: ?Ast.TypeAnno.Idx,
+
+        /// What the lambda gives, which is where the argument has its meaning.
+        body: Ast.Expr.Idx,
+    };
 
     /// The type the file gives the name.
     pub fn annotation(binding: Binding) ?Ast.TypeAnno.Idx {
         return switch (binding) {
             .definition => |definition| definition.annotation,
-            .argument => |argument| argument,
+            .argument => |argument| argument.annotation,
         };
     }
 };
@@ -46,7 +54,10 @@ pub fn bindingOf(source: *const Source, node: Tree.Node, name: []const u8) ?Bind
                     for (store.patternSlice(lambda.args), 0..) |argument, position| {
                         if (!mentions(source, argument, name)) continue;
                         if (!isName(source, argument, name)) return null;
-                        return .{ .argument = argumentType(source, ancestor, position) };
+                        return .{ .argument = .{
+                            .annotation = argumentType(source, ancestor, position),
+                            .body = lambda.body,
+                        } };
                     }
                 },
                 .block => |block| switch (definitionIn(source, block.statements, name)) {
@@ -580,6 +591,22 @@ test "the innermost name wins, and one that's taken out of a value is unknown" {
         \\item: Str
         \\
     );
+}
+
+test "an argument comes with the body of its own lambda" {
+    const text =
+        \\outer = |item| [|other| item]
+        \\
+    ;
+    var source: Source = try .init(std.testing.allocator, "Example.roc", text);
+    defer source.deinit(std.testing.allocator);
+    try std.testing.expect(!source.hasSyntaxErrors());
+
+    const name = source.tree.nodes[source.tree.nodes.len - 1];
+    const argument = (bindingOf(&source, name, "item") orelse
+        return error.TestExpectedEqual).argument;
+    const body = source.ast.store.getExpr(argument.body).to_tokenized_region();
+    try std.testing.expectEqualStrings("[|other| item]", source.textOf(source.regionOf(body)));
 }
 
 test "a name is found in a type's block by the type's name" {
