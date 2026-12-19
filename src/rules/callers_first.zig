@@ -98,8 +98,8 @@ fn firstMisplacedUserOf(
 fn isPlacedBy(scope: Scope, use: Scope.Use) bool {
     const definition = scope.units[use.used];
     const other = scope.units[use.user];
-    if (!other.is_code) {
-        return !definition.is_code and definition.tests_above == other.tests_above;
+    if (!other.role.isCode()) {
+        return !definition.role.isCode() and definition.tests_above == other.tests_above;
     }
     if (definition.tests_above > 0 or other.tests_above == 0) return true;
 
@@ -416,11 +416,14 @@ test "what the code above the tests uses isn't sent below them, where tests-last
         \\
     ;
     try expectFindings(&rule, above, "");
-    try expectFindings(&tests_last.rule, above, "");
+    try expectFindings(&tests_last.rule, above,
+        \\7:1: the file exposes `main!`, so it goes above the tests
+        \\
+    );
     try expectFindings(&rule, below, "");
-    try expectFindings(
-        &tests_last.rule,
-        below,
-        "7:1: the code above the tests uses `fee`, so it goes above them too\n",
+    try expectFindings(&tests_last.rule, below,
+        \\5:1: the file exposes `main!`, so it goes above the tests
+        \\7:1: the code above the tests uses `fee`, so it goes above them too
+        \\
     );
 }

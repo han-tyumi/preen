@@ -1,18 +1,16 @@
-//! A file's tests come last: what the code above the first top-level `expect` uses isn't below it.
+//! A file's tests come last: none of its code is below the first top-level `expect`.
 
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-const parse = @import("parse");
-const Ast = parse.AST;
-
 const binding = @import("../binding.zig");
 const Rule = @import("../Rule.zig");
+const Scope = @import("../Scope.zig");
 const expectFindings = @import("../testing.zig").expectFindings;
 
 pub const rule: Rule = .{
     .name = "tests-last",
-    .summary = "What the code uses comes before the file's first top-level `expect`",
+    .summary = "A file's code comes before its first top-level `expect`",
     .explanation =
     \\A file's tests are its top-level `expect`s, at its end, with what only they use. So the code
     \\can be read without them, and nothing it needs is among them:
@@ -26,6 +24,10 @@ pub const rule: Rule = .{
     \\    sample = 3
     \\
     \\Not `factor` below the `expect`, where `sample` is.
+    \\
+    \\The code is also what the file exposes, with everything that uses: the type that has the
+    \\file's name, `main!`, or what the file's header lists. So `main!` isn't below an `expect`
+    \\either, though nothing in the file uses it.
     ,
     .origin = Rule.own_choice,
     .is_default = false,
@@ -33,41 +35,38 @@ pub const rule: Rule = .{
 };
 
 fn check(pass: *Rule.Pass) Allocator.Error!void {
-    const source = pass.source;
-    const ast = source.ast;
-    const statements = ast.store.statementSlice(ast.store.getFile().statements);
-    const first_test = for (statements, 0..) |index, position| {
-        if (ast.store.getStatement(index) == .expect) break position;
+    const ast = pass.source.ast;
+    const scope: Scope = try .init(pass.arena, pass.source, .{
+        .references = try binding.references(pass.arena, pass.source),
+        .place = .{ .statements = ast.store.getFile().statements, .block = null },
+    });
+    const first_test = for (scope.units, 0..) |unit, index| {
+        if (unit.kind == .@"test") break index;
     } else return;
 
-    const test_region = source.regionOf(
-        ast.store.getStatement(statements[first_test]).to_tokenized_region(),
-    );
-    var used: std.AutoHashMapUnmanaged(Ast.Statement.Idx, void) = .empty;
-    for (try binding.references(pass.arena, source)) |reference| {
-        if (reference.region.start.offset >= test_region.start.offset) continue;
-        try used.put(pass.arena, reference.target.statement, {});
-    }
-
-    const below = statements[first_test + 1 ..];
-    for (below, 0..) |index, position| {
-        const statement = ast.store.getStatement(index);
-        if (position > 0) {
-            const previous = ast.store.getStatement(below[position - 1]);
-            if (source.tree.isAnnotatedBy(statement, previous)) continue;
-        }
-        const is_annotation = position + 1 < below.len and
-            source.tree.isAnnotatedBy(ast.store.getStatement(below[position + 1]), statement);
-        if (!used.contains(if (is_annotation) below[position + 1] else index)) continue;
-        const token = source.tree.nameOf(statement) orelse continue;
-        try pass.report(
-            ast.tokens.resolve(token),
+    for (scope.units[first_test..], first_test..) |unit, index| {
+        const token = unit.name orelse continue;
+        const name = ast.resolve(token);
+        const is_used_above = for (scope.usesOf(index)) |use| {
+            if (use.user < first_test) break true;
+        } else false;
+        const message = if (is_used_above)
             try pass.arena.print(
                 "the code above the tests uses `{s}`, so it goes above them too",
-                .{ast.resolve(token)},
+                .{name},
+            )
+        else switch (unit.role) {
+            .exposed => try pass.arena.print(
+                "the file exposes `{s}`, so it goes above the tests",
+                .{name},
             ),
-            .{},
-        );
+            .internal => try pass.arena.print(
+                "what the file exposes uses `{s}`, so it goes above the tests too",
+                .{name},
+            ),
+            .unknown => continue,
+        };
+        try pass.report(ast.tokens.resolve(token), message, .{});
     }
 }
 
@@ -167,6 +166,83 @@ test "a type below the tests that the code above them uses is found" {
         \\19:1: the code above the tests uses `Point`, so it goes above them too
         \\
     );
+}
+
+test "what the file exposes below the tests is found, with what that uses" {
+    try expectFindings(&rule,
+        \\app [main!] { pf: platform "platform/main.roc" }
+        \\
+        \\Level :: [].{
+        \\    first : () -> U64
+        \\    first = || 1
+        \\}
+        \\
+        \\expect Level.first() == 1
+        \\
+        \\main! : List(Str) => Try({}, [Exit(I32)])
+        \\main! = |_arguments| finish()
+        \\
+        \\finish = || Ok(done)
+        \\
+        \\expect finish() == Ok({})
+        \\
+        \\done : Nothing
+        \\done = {}
+        \\
+        \\Nothing : {}
+        \\
+    ,
+        \\10:1: the file exposes `main!`, so it goes above the tests
+        \\13:1: what the file exposes uses `finish`, so it goes above the tests too
+        \\17:1: what the file exposes uses `done`, so it goes above the tests too
+        \\20:1: what the file exposes uses `Nothing`, so it goes above the tests too
+        \\
+    );
+    try expectFindings(&rule,
+        \\size = 2
+        \\
+        \\expect size == 2
+        \\
+        \\## Sizes.
+        \\Example :: [].{
+        \\    double = size * 2
+        \\}
+        \\
+    ,
+        \\6:1: the file exposes `Example`, so it goes above the tests
+        \\
+    );
+}
+
+test "below the tests, what nothing uses and what isn't known to be exposed are fine" {
+    try expectFindings(&rule,
+        \\app [main!] { json: "json.roc", pf: platform "platform/main.roc" }
+        \\
+        \\main! = |_arguments| Ok({})
+        \\
+        \\expect main!([]) == Ok(json)
+        \\
+        \\json = {}
+        \\
+        \\Example :: [].{
+        \\    unused = other
+        \\}
+        \\
+        \\other = 1
+        \\
+    , "");
+    try expectFindings(&rule,
+        \\size = 2
+        \\
+        \\expect size == 2
+        \\
+        \\Shelf :: [].{
+        \\    double = size * half
+        \\}
+        \\
+        \\half = 1
+        \\
+    , "");
 }
 
 test "what only the tests use, and a field, a method, a tag or text with its name, are fine" {
