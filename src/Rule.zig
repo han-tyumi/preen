@@ -60,13 +60,15 @@ pub const Pass = struct {
         });
     }
 
-    /// The module that one of this file's imports names, read from its own file. Null when a rule
-    /// can't know what's in it: it's from a package or the platform, or it can't be found or read.
+    /// The module that an import names, read from its own file. The import is in `importer`: this
+    /// file, or a module read before it. Null when a rule can't know what's in the module: it's
+    /// from a package or the platform, or it can't be found or read.
     pub fn module(
         pass: *Pass,
+        importer: *const Source,
         target: parse.AST.ImportTarget,
     ) Allocator.Error!?*const Source {
         const project = pass.project orelse return null;
-        return project.module(pass.source, target);
+        return project.module(importer, target);
     }
 };
