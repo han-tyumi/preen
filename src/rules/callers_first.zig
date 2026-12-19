@@ -3,13 +3,9 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-const base = @import("base");
-const parse = @import("parse");
-const Ast = parse.AST;
-
 const binding = @import("../binding.zig");
 const Rule = @import("../Rule.zig");
-const Source = @import("../Source.zig");
+const Scope = @import("../Scope.zig");
 const expectFindings = @import("../testing.zig").expectFindings;
 const tests_last = @import("tests_last.zig");
 
@@ -56,17 +52,10 @@ fn check(pass: *Rule.Pass) Allocator.Error!void {
     };
 }
 
-const Place = struct {
-    statements: Ast.Statement.Span,
-
-    /// The type whose block this is, or null for the top level.
-    block: ?Ast.Statement.Idx,
-};
-
 fn checkScope(
     pass: *Rule.Pass,
     references: []const binding.Reference,
-    place: Place,
+    place: Scope.Place,
 ) Allocator.Error!void {
     const ast = pass.source.ast;
     const scope: Scope = try .init(pass.arena, pass.source, .{
@@ -76,7 +65,7 @@ fn checkScope(
     for (scope.units, 0..) |unit, index| {
         const name = unit.name orelse continue;
         if (unit.kind != .value) continue;
-        const user = try scope.firstMisplacedUserOf(pass.arena, index) orelse continue;
+        const user = try firstMisplacedUserOf(pass.arena, scope, index) orelse continue;
         try pass.report(
             ast.tokens.resolve(name),
             try pass.arena.print("`{s}` goes below `{s}`, which uses it", .{
@@ -88,199 +77,54 @@ fn checkScope(
     }
 }
 
-/// A definition, a type or a test, with the annotation above it.
-const Unit = struct {
-    kind: Kind,
-
-    /// Null for a test, and for a definition that takes a value apart.
-    name: ?Ast.Token.Idx,
-    region: base.Region,
-
-    /// How many tests start above it, or with it.
-    tests_above: usize,
-
-    /// Whether something other than a test is known to use it.
-    is_code: bool,
-
-    const Kind = enum { value, type, @"test" };
-};
-
-/// One unit that refers to another, by where they are in `Scope.units`.
-const Use = struct {
-    used: usize,
-    user: usize,
-
-    fn isBefore(_: void, first: Use, second: Use) bool {
-        if (first.used != second.used) return first.used < second.used;
-        return first.user < second.user;
+/// The first unit below a definition that the definition has to be below instead. One with no
+/// name isn't one: a test comes after what it tests, and a message can't name the rest.
+fn firstMisplacedUserOf(
+    arena: Allocator,
+    scope: Scope,
+    index: usize,
+) Allocator.Error!?usize {
+    for (scope.usesOf(index)) |use| {
+        const user = scope.units[use.user];
+        if (use.user < index or user.name == null) continue;
+        if (!isPlacedBy(scope, use)) continue;
+        if (!try isMutual(arena, scope, use)) return use.user;
     }
-};
-
-/// What's at the top level or in one type's block, in the order of the file.
-const Scope = struct {
-    units: []const Unit,
-
-    /// Sorted by what's used, then by what uses it.
-    uses: []const Use,
-
-    const InitOptions = struct { references: []const binding.Reference, place: Place };
-
-    fn init(
-        arena: Allocator,
-        source: *const Source,
-        options: InitOptions,
-    ) Allocator.Error!Scope {
-        const ast = source.ast;
-        var units: std.ArrayList(Unit) = .empty;
-        var positions: std.AutoHashMapUnmanaged(Ast.Statement.Idx, usize) = .empty;
-        var tests: usize = 0;
-        var above: ?Ast.Statement = null;
-        for (ast.store.statementSlice(options.place.statements)) |index| {
-            const statement = ast.store.getStatement(index);
-            defer above = statement;
-            const kind: Unit.Kind = switch (statement) {
-                .decl => .value,
-                .type_decl => .type,
-                .expect => .@"test",
-                else => continue,
-            };
-            if (kind == .@"test") tests += 1;
-            const annotation = if (above) |previous|
-                if (source.tree.isAnnotatedBy(statement, previous)) previous else null
-            else
-                null;
-            const start = annotation orelse statement;
-            try positions.put(arena, index, units.items.len);
-            try units.append(arena, .{
-                .kind = kind,
-                .name = source.tree.nameOf(start),
-                .region = .{
-                    .start = source.regionOf(start.to_tokenized_region()).start,
-                    .end = source.regionOf(statement.to_tokenized_region()).end,
-                },
-                .tests_above = tests,
-                .is_code = false,
-            });
-        }
-
-        var uses: std.ArrayList(Use) = .empty;
-        for (options.references) |reference| {
-            if (reference.target.block != options.place.block) continue;
-            const used = positions.get(reference.target.statement) orelse continue;
-            const user = unitAt(units.items, reference.region) orelse continue;
-            if (used != user) try uses.append(arena, .{ .used = used, .user = user });
-        }
-        std.mem.sort(Use, uses.items, {}, Use.isBefore);
-
-        // What's in a type's block is for whoever uses the type, and not only for tests.
-        const is_all_code = options.place.block != null or tests == 0;
-        for (units.items) |*unit| unit.is_code = is_all_code or isEntry(source, unit.*);
-        if (!is_all_code) markCode(units.items, uses.items);
-        return .{ .units = units.items, .uses = uses.items };
-    }
-
-    /// The first unit below a definition that the definition has to be below instead. One with no
-    /// name isn't one: a test comes after what it tests, and a message can't name the rest.
-    fn firstMisplacedUserOf(
-        scope: Scope,
-        arena: Allocator,
-        index: usize,
-    ) Allocator.Error!?usize {
-        for (scope.usesOf(index)) |use| {
-            const user = scope.units[use.user];
-            if (use.user < index or user.name == null) continue;
-            if (!scope.isPlacedBy(index, use.user)) continue;
-            if (!try scope.isMutual(arena, use)) return use.user;
-        }
-        return null;
-    }
-
-    /// Whether a definition's place depends on where `user` is. What only tests use goes above the
-    /// first test that needs it, which is below the code and the other tests' part of the file.
-    fn isPlacedBy(scope: Scope, index: usize, user: usize) bool {
-        const definition = scope.units[index];
-        const other = scope.units[user];
-        if (!other.is_code) {
-            return !definition.is_code and definition.tests_above == other.tests_above;
-        }
-        if (definition.tests_above > 0 or other.tests_above == 0) return true;
-
-        // Below the tests is no place for what the code above them uses, so it's `user` that moves.
-        return for (scope.usesOf(index)) |use| {
-            if (scope.units[use.user].tests_above == 0) break false;
-        } else true;
-    }
-
-    /// Whether what `use.used` is also uses `use.user`, by itself or through others, so that no
-    /// order has every one of them below what uses it.
-    fn isMutual(scope: Scope, arena: Allocator, use: Use) Allocator.Error!bool {
-        const is_seen = try arena.alloc(bool, scope.units.len);
-        @memset(is_seen, false);
-        var pending: std.ArrayList(usize) = .empty;
-        try pending.append(arena, use.user);
-        while (pending.pop()) |index| {
-            if (index == use.used) return true;
-
-            // A type can be anywhere, so it isn't a part of what has an order.
-            if (is_seen[index] or scope.units[index].kind == .type) continue;
-            is_seen[index] = true;
-            for (scope.usesOf(index)) |above| try pending.append(arena, above.user);
-        }
-        return false;
-    }
-
-    fn usesOf(scope: Scope, index: usize) []const Use {
-        const start = std.sort.partitionPoint(Use, scope.uses, index, isOfEarlier);
-        const end = std.sort.partitionPoint(Use, scope.uses, index + 1, isOfEarlier);
-        return scope.uses[start..end];
-    }
-
-    fn isOfEarlier(index: usize, use: Use) bool {
-        return use.used < index;
-    }
-};
-
-/// Marks everything that code uses as code too.
-fn markCode(units: []Unit, uses: []const Use) void {
-    var has_changed = true;
-    while (has_changed) {
-        has_changed = false;
-        for (uses) |use| {
-            if (!units[use.user].is_code or units[use.used].is_code) continue;
-            units[use.used].is_code = true;
-            has_changed = true;
-        }
-    }
+    return null;
 }
 
-/// Whether other files or the platform can use a top-level definition or type: the type that's
-/// named as the file is, `main!`, and what the file's header names.
-fn isEntry(source: *const Source, unit: Unit) bool {
-    const ast = source.ast;
-    const name = ast.resolve(unit.name orelse return false);
-    const module_name = std.Io.Dir.path.stem(source.path);
-    if (unit.kind == .type and std.mem.eql(u8, name, module_name)) return true;
-    if (std.mem.eql(u8, name, "main!")) return true;
-    const header = ast.store.getHeader(ast.store.getFile().header);
-    switch (header) {
-        .app, .module, .package, .platform, .hosted => {},
-        .type_module, .default_app, .malformed => return false,
+/// Whether the place of what's used depends on where its user is. What only tests use goes above
+/// the first test that needs it, which is below the code and the other tests' part of the file.
+fn isPlacedBy(scope: Scope, use: Scope.Use) bool {
+    const definition = scope.units[use.used];
+    const other = scope.units[use.user];
+    if (!other.is_code) {
+        return !definition.is_code and definition.tests_above == other.tests_above;
     }
-    const region = header.to_tokenized_region();
-    for (region.start..region.end) |token| {
-        if (std.mem.eql(u8, ast.resolve(@intCast(token)), name)) return true;
+    if (definition.tests_above > 0 or other.tests_above == 0) return true;
+
+    // Below the tests is no place for what the code above them uses, so it's the user that moves.
+    return for (scope.usesOf(use.used)) |any| {
+        if (scope.units[any.user].tests_above == 0) break false;
+    } else true;
+}
+
+/// Whether what's used also uses its user, by itself or through others, so that no order has every
+/// one of them below what uses it.
+fn isMutual(arena: Allocator, scope: Scope, use: Scope.Use) Allocator.Error!bool {
+    const is_seen = try arena.alloc(bool, scope.units.len);
+    @memset(is_seen, false);
+    var pending: std.ArrayList(usize) = .empty;
+    try pending.append(arena, use.user);
+    while (pending.pop()) |index| {
+        if (index == use.used) return true;
+
+        // A type can be anywhere, so it isn't a part of what has an order.
+        if (is_seen[index] or scope.units[index].kind == .type) continue;
+        is_seen[index] = true;
+        for (scope.usesOf(index)) |above| try pending.append(arena, above.user);
     }
     return false;
-}
-
-fn unitAt(units: []const Unit, region: base.Region) ?usize {
-    const after = std.sort.partitionPoint(Unit, units, region.start.offset, startsBy);
-    if (after == 0 or units[after - 1].region.end.offset < region.end.offset) return null;
-    return after - 1;
-}
-
-fn startsBy(offset: u32, unit: Unit) bool {
-    return unit.region.start.offset <= offset;
 }
 
 test "a definition above one that uses it is found, with the first that does" {
