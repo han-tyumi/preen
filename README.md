@@ -55,7 +55,7 @@ Price := [].{
 
 ```toml
 [tools]
-"github:han-tyumi/preen" = "0.2.0"
+"github:han-tyumi/preen" = "0.3.0"
 ```
 
 Or download the archive for your system from the
