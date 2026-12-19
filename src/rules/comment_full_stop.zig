@@ -22,7 +22,8 @@ pub const rule: Rule = .{
     \\    # Total worked out again            # Not this
     \\
     \\A comment after code on its line needs none, and neither does a `###` header, code in a
-    \\comment or a `#!` on a file's first line.
+    \\comment or a `#!` on a file's first line. Words alone are a sentence, also where they'd be
+    \\Roc as well, as `# crash here` is.
     ,
     .origin = Rule.own_choice,
     .is_default = false,
@@ -107,9 +108,22 @@ fn isRoc(arena: Allocator, run: []const Comment) Allocator.Error!bool {
         index -= 1;
         code = try arena.print("{s}\n{s}", .{ run[index].words(), code });
         const source: Source = try .init(arena, "", code);
-        if (!source.hasSyntaxErrors()) return true;
+        if (!source.hasSyntaxErrors() and !isOnlyWords(source)) return true;
     }
     return false;
+}
+
+/// Whether Roc is nothing but names, keywords and numbers, as `crash here` is. A sentence reads
+/// that way too, so it's taken for one. A comment that was commented out has no words at all.
+fn isOnlyWords(source: Source) bool {
+    var has_words = false;
+    for (source.ast.tokens.tokens.items(.region)) |token| {
+        for (source.textOf(token)) |byte| {
+            if (!std.ascii.isAlphanumeric(byte) and byte != '_') return false;
+            has_words = true;
+        }
+    }
+    return has_words;
 }
 
 test "a comment that ends without a mark is found, once for all its lines" {
@@ -149,6 +163,41 @@ test "a comment that ends as a sentence, or follows code on its line, is fine" {
         \\
         \\# What comes next:
         \\other = 9
+        \\
+    , "");
+}
+
+test "words alone are a sentence, also where they'd be Roc as well" {
+    try expectFindings(&rule,
+        \\# crash here
+        \\first = 1
+        \\
+        \\# expect nothing
+        \\second = 2
+        \\
+        \\# The older way was to
+        \\# return early
+        \\third = 3
+        \\
+    ,
+        \\1:1: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\4:1: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\8:1: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\
+    );
+    try expectFindings(&rule,
+        \\# crash "Not here"
+        \\first = 1
+        \\
+        \\# expect first == 1
+        \\second = 2
+        \\
+        \\# total = 5
+        \\# dbg total
+        \\third = 3
+        \\
+        \\# # A comment that was commented out
+        \\fourth = 4
         \\
     , "");
 }
