@@ -15,7 +15,9 @@ const import_order = @import("rules/import_order.zig");
 const line_length = @import("rules/line_length.zig");
 const method_calls = @import("rules/method_calls.zig");
 const not_parentheses = @import("rules/not_parentheses.zig");
+const one_letter_fields = @import("rules/one_letter_fields.zig");
 const one_letter_names = @import("rules/one_letter_names.zig");
+const one_letter_tags = @import("rules/one_letter_tags.zig");
 const options_last = @import("rules/options_last.zig");
 const simpler_builtin = @import("rules/simpler_builtin.zig");
 const tests_last = @import("rules/tests_last.zig");
@@ -37,7 +39,9 @@ pub const all = [_]*const Rule{
     &line_length.rule,
     &method_calls.rule,
     &not_parentheses.rule,
+    &one_letter_fields.rule,
     &one_letter_names.rule,
+    &one_letter_tags.rule,
     &options_last.rule,
     &simpler_builtin.rule,
     &tests_last.rule,

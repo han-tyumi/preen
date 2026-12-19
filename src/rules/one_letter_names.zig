@@ -22,7 +22,8 @@ pub const rule: Rule = .{
     \\
     \\It goes for type variables as well, as in `first : List(elem) -> Try(elem, [ListWasEmpty])`.
     \\A name is found where it's bound, and not where it's used. A field or a tag in a type isn't
-    \\found, as it may be spelled as something outside the project has it.
+    \\found, as it may be spelled as something outside the project has it. `one-letter-fields` and
+    \\`one-letter-tags` find those.
     ,
     .origin = "A project's own choice, and for type variables Roc's langref, naming.md, Type " ++
         "Variables",
@@ -294,7 +295,7 @@ const Names = struct {
 
 /// Whether a name is one letter without the `$` of a `var`, the `_` of an unused name and the `!`
 /// of an effectful function.
-fn isOneLetter(name: []const u8) bool {
+pub fn isOneLetter(name: []const u8) bool {
     const letters = std.mem.trimEnd(u8, std.mem.trimStart(u8, name, "$_"), "!");
     return letters.len == 1 and std.ascii.isAlphabetic(letters[0]);
 }
