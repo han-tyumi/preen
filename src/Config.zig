@@ -237,11 +237,10 @@ test "a folder above that can't be searched is passed over" {
     defer temporary.cleanup();
     const shop = try temporary.dir.createDirPathOpen(io, "locked/shop", .{});
     defer shop.close(io);
-    const locked = try temporary.dir.openDir(io, "locked", .{});
-    defer locked.close(io);
     try temporary.dir.writeFile(io, .{ .sub_path = "locked/preen.roc", .data = turns_on });
-    try locked.setPermissions(io, .fromMode(0));
-    defer locked.setPermissions(io, .fromMode(0o700)) catch |err| @panic(@errorName(err));
+    try temporary.dir.setFilePermissions(io, "locked", .fromMode(0), .{});
+    defer temporary.dir.setFilePermissions(io, "locked", .fromMode(0o700), .{}) catch |err|
+        @panic(@errorName(err));
 
     // The superuser searches every folder.
     if (shop.access(io, "../preen.roc", .{})) |_| return error.SkipZigTest else |_| {}
