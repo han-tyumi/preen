@@ -3,13 +3,13 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 
-const base = @import("base");
 const parse = @import("parse");
-const Token = parse.AST.Token;
+const Ast = parse.AST;
 
 const Rule = @import("../Rule.zig");
 const Source = @import("../Source.zig");
 const testing = @import("../testing.zig");
+const Tree = @import("../Tree.zig");
 
 pub const rule: Rule = .{
     .name = "comment-blank-line",
@@ -27,25 +27,25 @@ pub const rule: Rule = .{
     \\    tabs = 4
     \\
     \\The first line of a file, of a block and of a definition's value needs none, and neither does
-    \\a comment right under another.
+    \\a comment right under another. What's in brackets is a block, and so is what a function, a
+    \\branch, a loop or an `expect` has in it. A comment between the lines of one expression needs a
+    \\blank line too, as between the methods of a chain, the patterns of one branch or the lines of
+    \\a text.
     ,
     .origin = Rule.own_choice,
     .is_default = false,
     .check = check,
 };
 
-/// Where each statement and each branch of a match starts in the file.
-const Starts = std.AutoHashMapUnmanaged(u32, void);
-
 fn check(pass: *Rule.Pass) Allocator.Error!void {
     const source = pass.source;
-    const starts = try startsOf(pass.arena, source);
+    const parts = try partsOf(pass.arena, source.tree);
     for (source.comments) |comment| {
         if (!comment.has_own_line or source.blankLinesBefore(comment.region) > 0) continue;
         const above = source.commentsBefore(comment.region);
         if (above.len > 0 and above[above.len - 1].has_own_line) continue;
         const next = source.nextToken(comment.region);
-        if (next == 0 or startsBlock(source, .{ .next = next, .starts = &starts })) continue;
+        if (next == 0 or startsBlock(source, .{ .next = next, .parts = &parts })) continue;
 
         const start = comment.region.start.offset;
         const line_break = std.mem.findScalarLast(u8, source.text[0..start], '\n') orelse continue;
@@ -61,76 +61,82 @@ fn check(pass: *Rule.Pass) Allocator.Error!void {
     }
 }
 
-fn startsOf(arena: Allocator, source: *const Source) Allocator.Error!Starts {
-    const tree = source.tree;
-    var starts: Starts = .empty;
+/// What starts at an offset in the file, where the token before it doesn't tell.
+const Parts = std.AutoHashMapUnmanaged(u32, Part);
+
+const Part = enum {
+    /// What a branch of an `if`, a loop or an `expect` has in it, which may have no bracket.
+    body,
+
+    /// A pattern after the first of a branch's. The `|` before it isn't a lambda's.
+    later_alternative,
+};
+
+fn partsOf(arena: Allocator, tree: Tree) Allocator.Error!Parts {
+    var parts: Parts = .empty;
     for (tree.nodes) |node| {
-        const is_start = switch (node.syntax) {
-            .statement => true,
-            .pattern => if (tree.parentOf(node)) |parent| switch (parent.syntax) {
-                .expression => |index| source.ast.store.getExpr(index) == .match,
-                .statement, .pattern, .type_annotation => false,
-            } else false,
-            .expression, .type_annotation => false,
+        const parent = tree.parentOf(node) orelse continue;
+        const part: Part = switch (node.syntax) {
+            .expression => |expression| if (bodyOf(tree.ast, parent) == expression)
+                .body
+            else
+                continue,
+            .pattern => if (isLaterAlternative(tree.ast, .{ .node = node, .parent = parent }))
+                .later_alternative
+            else
+                continue,
+            .statement, .type_annotation => continue,
         };
-        if (is_start) try starts.put(arena, node.region.start.offset, {});
+        try parts.put(arena, node.region.start.offset, part);
     }
-    return starts;
+    return parts;
+}
+
+/// What an `if`, a loop or an `expect` has in it. An `else` says by itself where its branch starts.
+fn bodyOf(ast: *const Ast, node: Tree.Node) ?Ast.Expr.Idx {
+    return switch (node.syntax) {
+        .statement => |statement| switch (ast.store.getStatement(statement)) {
+            inline .@"for", .@"while", .expect => |holder| holder.body,
+            else => null,
+        },
+        .expression => |expression| switch (ast.store.getExpr(expression)) {
+            inline .if_then_else, .if_without_else => |branches| branches.then,
+            .for_expr => |loop| loop.body,
+            else => null,
+        },
+        .pattern, .type_annotation => null,
+    };
+}
+
+const Child = struct { node: Tree.Node, parent: Tree.Node };
+
+fn isLaterAlternative(ast: *const Ast, child: Child) bool {
+    return switch (child.parent.syntax) {
+        .pattern => |pattern| ast.store.getPattern(pattern) == .alternatives and
+            child.node.region.start.offset != child.parent.region.start.offset,
+        .statement, .expression, .type_annotation => false,
+    };
 }
 
 const Place = struct {
     /// The first token after the comment.
-    next: Token.Idx,
-    starts: *const Starts,
+    next: Ast.Token.Idx,
+    parts: *const Parts,
 };
 
-/// Whether a comment is the first line of what's in brackets, of a value, or of the lines that a
-/// statement, a branch or an item goes on over.
+/// Whether a comment is the first line of what's in brackets, of a body or of a value.
 fn startsBlock(source: *const Source, place: Place) bool {
     const tokens = source.ast.tokens;
-    if (isFollowed(tokens.tokenTag(place.next - 1))) return true;
-    const next_tag = tokens.tokenTag(place.next);
-    if (next_tag == .EndOfFile or isClosing(next_tag)) return false;
-    if (startsPart(source, place.next, place.starts)) return false;
-
-    // The comment is inside a statement, a branch or an item. It's the first line under that when
-    // no line before it starts there, other than in brackets and with the one that closes them.
-    var token = place.next;
-    var closed_brackets: usize = 0;
-    while (token > 0) {
-        token -= 1;
-        const tag = tokens.tokenTag(token);
-        if (isClosing(tag)) {
-            closed_brackets += 1;
-            continue;
-        }
-        if (isOpening(tag)) closed_brackets -|= 1;
-        if (closed_brackets > 0) continue;
-        if (startsPart(source, token, place.starts)) return true;
-        if (startsLine(source, token)) return false;
-    }
-    return true;
-}
-
-/// Whether a token is the first of a statement, a branch or something between brackets and commas.
-fn startsPart(source: *const Source, token: Token.Idx, starts: *const Starts) bool {
-    if (token == 0) return true;
-    const before = source.ast.tokens.tokenTag(token - 1);
-    return before == .Comma or isOpening(before) or
-        starts.contains(source.ast.tokens.resolve(token).start.offset);
-}
-
-fn startsLine(source: *const Source, token: Token.Idx) bool {
-    const gap: base.Region = .{
-        .start = source.ast.tokens.resolve(token - 1).end,
-        .end = source.ast.tokens.resolve(token).start,
+    if (place.parts.get(tokens.resolve(place.next).start.offset)) |part| return switch (part) {
+        .body => true,
+        .later_alternative => false,
     };
-    return std.mem.findScalar(u8, source.textOf(gap), '\n') != null;
-}
-
-/// Whether what comes after a token is a block or a value of its own.
-fn isFollowed(tag: Token.Tag) bool {
-    return isOpening(tag) or switch (tag) {
+    return switch (tokens.tokenTag(place.next - 1)) {
+        .OpenRound,
+        .NoSpaceOpenRound,
+        .OpenSquare,
+        .OpenCurly,
+        .OpenStringInterpolation,
         .OpAssign,
         .OpBar,
         .OpColon,
@@ -140,20 +146,6 @@ fn isFollowed(tag: Token.Tag) bool {
         .OpFatArrow,
         .KwElse,
         => true,
-        else => false,
-    };
-}
-
-fn isOpening(tag: Token.Tag) bool {
-    return switch (tag) {
-        .OpenRound, .NoSpaceOpenRound, .OpenSquare, .OpenCurly, .OpenStringInterpolation => true,
-        else => false,
-    };
-}
-
-fn isClosing(tag: Token.Tag) bool {
-    return switch (tag) {
-        .CloseRound, .CloseSquare, .CloseCurly, .CloseStringInterpolation => true,
         else => false,
     };
 }
@@ -232,7 +224,7 @@ test "a comment between items, fields, branches and statements is found" {
         \\counts = [
         \\    1,
         \\    # Between items.
-        \\    2
+        \\    2,
         \\    # After the last.
         \\]
         \\
@@ -264,7 +256,7 @@ test "a comment between items, fields, branches and statements is found" {
     );
 }
 
-test "a comment that starts a value is fine after lines that lead up to it" {
+test "a comment that starts a value or a body is fine after lines that lead up to it" {
     try testing.expectFindings(&rule,
         \\pick = |slot| match slot {
         \\    Helmet
@@ -273,34 +265,218 @@ test "a comment that starts a value is fine after lines that lead up to it" {
         \\        1
         \\}
         \\
-        \\choose = |is_known|
-        \\    if is_known
-        \\        1
-        \\    else
-        \\        # The other's first line.
-        \\        2
+        \\count : List(U64) ->
+        \\    # The result's first line.
+        \\    U64
+        \\count = |
+        \\    # The arguments' first line.
+        \\    items,
+        \\|
+        \\    # The body's first line.
+        \\    items.len()
+        \\
+        \\zero = ||
+        \\    # The body's, with no arguments.
+        \\    0
         \\
     , "");
 }
 
-test "a comment in a chain is fine above its first line, and found above others" {
+test "a comment that starts a type, a field or what's in a bracket is fine" {
+    try testing.expectFindings(&rule,
+        \\Point :
+        \\    # The alias's first line.
+        \\    { left : U64, top : U64 }
+        \\
+        \\Mark :=
+        \\    # The nominal type's.
+        \\    [Cross, Nought]
+        \\
+        \\Hidden ::
+        \\    # The opaque type's.
+        \\    [Hidden]
+        \\
+        \\origin = {
+        \\    left:
+        \\    # The field's.
+        \\    0,
+        \\    top: (
+        \\        # The bracket's.
+        \\        0
+        \\    ),
+        \\}
+        \\
+    , "");
+}
+
+test "the first line of a body without brackets is fine however it's laid out" {
+    try testing.expectFindings(&rule,
+        \\choose = |is_known, is_new|
+        \\    if (is_known)
+        \\    # The first branch's.
+        \\        1
+        \\    else if (is_new)
+        \\    # The second's.
+        \\        (2 + 3)
+        \\    else
+        \\    # The last one's.
+        \\        3
+        \\
+        \\main! = || {
+        \\    if (is_known)
+        \\    # The only branch's.
+        \\        run!()
+        \\    while is_known
+        \\        # The loop's.
+        \\        run!()
+        \\    for item in items
+        \\        # The other loop's.
+        \\        run!(item)
+        \\    run_all! = |items| for item in items
+        \\    # The loop's that's a value.
+        \\        run!(item)
+        \\}
+        \\
+        \\expect
+        \\    # The test's.
+        \\    one == 1
+        \\
+    , "");
+}
+
+test "a comment above or below the keyword of a branch, and in its condition, is found" {
+    try testing.expectFindings(&rule,
+        \\choose = |is_known|
+        \\    if
+        \\    # In the condition.
+        \\        (is_known)
+        \\            1
+        \\    # Above the keyword.
+        \\    else
+        \\        2
+        \\
+        \\pick = |slot| match slot {
+        \\    Left
+        \\    # Above the guard.
+        \\    if is_known => 1
+        \\    _ => 2
+        \\}
+        \\
+    ,
+        \\3:2: a blank line goes above a comment, unless it starts a block
+        \\6:2: a blank line goes above a comment, unless it starts a block
+        \\12:2: a blank line goes above a comment, unless it starts a block
+        \\
+    );
+}
+
+test "a comment between the patterns of one branch is found" {
+    const roc =
+        \\pick = |slot| match slot {
+        \\    Left
+        \\    # Above the second.
+        \\    | Right
+        \\    |
+        \\        # Below the `|`.
+        \\        Both(
+        \\            # The bracket's first line.
+        \\            Left | Right,
+        \\        ) => 1
+        \\}
+        \\
+    ;
+    try testing.expectFindings(&rule, roc,
+        \\3:2: a blank line goes above a comment, unless it starts a block
+        \\6:3: a blank line goes above a comment, unless it starts a block
+        \\
+    );
+    try testing.expectEdited(&rule, roc,
+        \\pick = |slot| match slot {
+        \\    Left
+        \\
+        \\    # Above the second.
+        \\    | Right
+        \\    |
+        \\
+        \\        # Below the `|`.
+        \\        Both(
+        \\            # The bracket's first line.
+        \\            Left | Right,
+        \\        ) => 1
+        \\}
+        \\
+    );
+}
+
+test "a comment between the lines of a text is found, whatever the text is in" {
+    const roc =
+        \\lines =
+        \\    # The value's first line.
+        \\    \\First line
+        \\    # In a value.
+        \\    \\Second line
+        \\
+        \\count = Str.count_utf8_bytes(
+        \\    # The argument's first line.
+        \\    \\First line
+        \\    # In an argument.
+        \\    \\Second line
+        \\)
+        \\
+    ;
+    try testing.expectFindings(&rule, roc,
+        \\4:2: a blank line goes above a comment, unless it starts a block
+        \\10:2: a blank line goes above a comment, unless it starts a block
+        \\
+    );
+    try testing.expectEdited(&rule, roc,
+        \\lines =
+        \\    # The value's first line.
+        \\    \\First line
+        \\
+        \\    # In a value.
+        \\    \\Second line
+        \\
+        \\count = Str.count_utf8_bytes(
+        \\    # The argument's first line.
+        \\    \\First line
+        \\
+        \\    # In an argument.
+        \\    \\Second line
+        \\)
+        \\
+    );
+}
+
+test "a comment in a chain is found above each of its methods and operators" {
     const roc =
         \\total = join(
         \\    first,
         \\    second,
         \\)
-        \\    # The chain's first line.
+        \\    # The first method.
         \\    .map(double)
-        \\    # A later line.
+        \\    # A later one.
         \\    .map(
         \\        half
-        \\            # The item's own.
+        \\            # In an argument.
         \\            .then(double),
         \\    )
         \\
+        \\is_known = first
+        \\    # Above an operator.
+        \\    or second
+        \\    or
+        \\    # Below one.
+        \\    third
+        \\
     ;
     try testing.expectFindings(&rule, roc,
+        \\5:2: a blank line goes above a comment, unless it starts a block
         \\7:2: a blank line goes above a comment, unless it starts a block
+        \\10:4: a blank line goes above a comment, unless it starts a block
+        \\15:2: a blank line goes above a comment, unless it starts a block
+        \\18:2: a blank line goes above a comment, unless it starts a block
         \\
     );
     try testing.expectEdited(&rule, roc,
@@ -308,15 +484,26 @@ test "a comment in a chain is fine above its first line, and found above others"
         \\    first,
         \\    second,
         \\)
-        \\    # The chain's first line.
+        \\
+        \\    # The first method.
         \\    .map(double)
         \\
-        \\    # A later line.
+        \\    # A later one.
         \\    .map(
         \\        half
-        \\            # The item's own.
+        \\
+        \\            # In an argument.
         \\            .then(double),
         \\    )
+        \\
+        \\is_known = first
+        \\
+        \\    # Above an operator.
+        \\    or second
+        \\    or
+        \\
+        \\    # Below one.
+        \\    third
         \\
     );
 }
