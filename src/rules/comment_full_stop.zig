@@ -26,6 +26,10 @@ pub const rule: Rule = .{
     \\Words alone are a sentence, also where they'd be Roc as well, as `# crash here`,
     \\`# Note: unused` and `# See: Item` are.
     \\
+    \\Code from inside a function is left alone too, when it has an `=`, a `|>`, a `{` that ends its
+    \\line, or a call of a method or of an effect, and no two names or numbers side by side. So
+    \\`# total |> double` is code, and `# total - as it was` and `# total + 1` are sentences.
+    \\
     \\Taken for code are `# empty : a`, as `roc fmt` writes an annotation with a space before its
     \\colon, and `# spellchecker:off`, which has none after it. A line in a doc comment that starts
     \\with `#` and a space is a heading, as it is in Markdown, also below other lines.
@@ -391,6 +395,88 @@ test "a heading in a doc comment is one, and in a plain comment it's a comment i
         \\1:1: a comment on a line of its own is a sentence, so it ends with a full stop
         \\6:1: a comment on a line of its own is a sentence, so it ends with a full stop
         \\10:1: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\
+    );
+}
+
+test "code commented out of a function's body is left alone" {
+    try expectFindings(&rule,
+        \\main! = |_| {
+        \\    # var $count = 0
+        \\    first = 1
+        \\
+        \\    # $count = $count + 1
+        \\    second = 2
+        \\
+        \\    # total |> double
+        \\    third = 3
+        \\
+        \\    # items.map(double)
+        \\    fourth = 4
+        \\
+        \\    # log!("Sold.")
+        \\    fifth = 5
+        \\
+        \\    # if total > 5 {
+        \\    #     total
+        \\    # } else {
+        \\    #     0
+        \\    # }
+        \\    sixth = 6
+        \\
+        \\    # match total {
+        \\    #     Ok(value) => value
+        \\    #     Err(_) => 0
+        \\    # }
+        \\    seventh = 7
+        \\
+        \\    # for item in items {
+        \\    #     log!(item)
+        \\    # }
+        \\    Ok({})
+        \\}
+        \\
+    , "");
+}
+
+test "words in a function's body are a sentence, also with marks between them" {
+    try expectFindings(&rule,
+        \\main! = |_| {
+        \\    # the total is kept
+        \\    # total - as it was
+        \\    first = 1
+        \\
+        \\    # total - the rest
+        \\    second = 2
+        \\
+        \\    # sold/kept
+        \\    third = 3
+        \\
+        \\    # sold, kept
+        \\    fourth = 4
+        \\
+        \\    # total - rest
+        \\    fifth = 5
+        \\
+        \\    # total + 1
+        \\    sixth = 6
+        \\
+        \\    # set total = what it was
+        \\    seventh = 7
+        \\
+        \\    # fill in the {name}
+        \\    Ok({})
+        \\}
+        \\
+    ,
+        \\3:2: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\6:2: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\9:2: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\12:2: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\15:2: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\18:2: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\21:2: a comment on a line of its own is a sentence, so it ends with a full stop
+        \\24:2: a comment on a line of its own is a sentence, so it ends with a full stop
         \\
     );
 }
