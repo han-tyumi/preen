@@ -40,6 +40,7 @@ pub const rule: Rule = .{
 
 /// What can follow a word without being part of it.
 const punctuation = ".,;:!?\"')]}*-";
+const wide_punctuation = [_][]const u8{ "…", "—", "–", "’", "”" };
 
 fn check(pass: *Rule.Pass) Allocator.Error!void {
     var runs: prose.Runs = .init(pass.source);
@@ -87,14 +88,18 @@ fn commentInside(arena: Allocator, run: []const Comment) Allocator.Error![]const
 fn lowercaseWord(words: []const u8) ?[]const u8 {
     var parts = std.mem.tokenizeAny(u8, words, &std.ascii.whitespace);
     var word = std.mem.trimEnd(u8, parts.next() orelse return null, punctuation);
-    while (std.mem.cutSuffix(u8, word, "…")) |shorter| {
-        word = std.mem.trimEnd(u8, shorter, punctuation);
-    }
+    while (cutWidePunctuation(word)) |shorter| word = std.mem.trimEnd(u8, shorter, punctuation);
     if (word.len == 0) return null;
     for (word) |byte| {
         if (!std.ascii.isLower(byte)) return null;
     }
     return word;
+}
+
+/// A word without the punctuation beyond ASCII at its end, if it has any.
+fn cutWidePunctuation(word: []const u8) ?[]const u8 {
+    for (wide_punctuation) |mark| return std.mem.cutSuffix(u8, word, mark) orelse continue;
+    return null;
 }
 
 /// Whether a comment, or its first lines, is Roc that was commented out.
@@ -164,11 +169,27 @@ test "punctuation after the word doesn't hide it" {
         \\# roc: (a name) is found too.
         \\fourth = 4
         \\
+        \\# however— the total.
+        \\fifth = 5
+        \\
+        \\# then– the total.
+        \\sixth = 6
+        \\
+        \\# the’ total.
+        \\seventh = 7
+        \\
+        \\# last.” the total.
+        \\eighth = 8
+        \\
     ,
         \\1:1: `first` starts a comment, so it takes a capital, or backticks if it's a name
         \\4:1: `note` starts a comment, so it takes a capital, or backticks if it's a name
         \\7:1: `wait` starts a comment, so it takes a capital, or backticks if it's a name
         \\10:1: `roc` starts a comment, so it takes a capital, or backticks if it's a name
+        \\13:1: `however` starts a comment, so it takes a capital, or backticks if it's a name
+        \\16:1: `then` starts a comment, so it takes a capital, or backticks if it's a name
+        \\19:1: `the` starts a comment, so it takes a capital, or backticks if it's a name
+        \\22:1: `last` starts a comment, so it takes a capital, or backticks if it's a name
         \\
     );
 }
@@ -223,7 +244,7 @@ test "a title, a heading, a list item, code and a line for the shell are left al
         \\## ```
         \\fifth = 5
         \\
-        \\##     half(number) is half
+        \\##     halve the number
         \\sixth = 6
         \\
     , "");
@@ -283,7 +304,7 @@ test "a comment in a comment starts as a sentence too" {
         \\# ## # usage
         \\third = 3
         \\
-        \\# #     half(number)
+        \\# #     halve the number
         \\fourth = 4
         \\
     , "");
