@@ -41,6 +41,7 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `src/Tree.zig` is every statement, expression, pattern and type annotation in a file, at any
   depth, so a rule asks for the ones it's about.
 - `src/Comment.zig` is one comment, which the tree and tokens leave out.
+- `src/prose.zig` reads comments as prose, for the rules about how one is written.
 - `src/Call.zig` is a call of a function by name, read the same whether it's written as a method, by
   its type's name or after `|>`.
 - `src/binding.zig` finds what a name stands for where it's used, and the type its file gives it, and
