@@ -108,7 +108,7 @@ fn isBodyRoc(arena: Allocator, comment: Source) Allocator.Error!bool {
     return !source.hasSyntaxErrors();
 }
 
-/// Whether Roc has an `=`, a `|>`, a `{` that ends its line, an `else` on a line of its own, or a
+/// Whether Roc has an `=`, a `|>`, a `{` that ends its line, an `else` that starts a line, or a
 /// call of a method or of an effect. Sentences don't have these, as they do dashes, commas and
 /// slashes.
 fn hasCodeMark(source: Source) bool {
@@ -119,9 +119,7 @@ fn hasCodeMark(source: Source) bool {
         switch (tag) {
             .OpAssign, .OpPizza => return true,
             .OpenCurly => if (isLastOnLine(source, index)) return true,
-            .KwElse => if (index > 0 and isLastOnLine(source, index - 1)) {
-                if (isLastOnLine(source, index)) return true;
-            },
+            .KwElse => if (index > 0 and isLastOnLine(source, index - 1)) return true,
             .NoSpaceOpenRound => {
                 const is_method = tags[index - 1] == .NoSpaceDotLowerIdent;
                 if (is_method or std.mem.endsWith(u8, source.textOf(regions[index - 1]), "!")) {

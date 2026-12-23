@@ -32,7 +32,7 @@ pub const rule: Rule = .{
     \\line. Words alone are a sentence, also where they'd be Roc as well, as `# crash here` is.
     \\
     \\Code from inside a function is left alone too, when it has an `=`, a `|>`, a `{` that ends its
-    \\line, an `else` on a line of its own, or a call of a method or of an effect, and no two names
+    \\line, an `else` that starts a line, or a call of a method or of an effect, and no two names
     \\or numbers side by side. So `# total |> double` is code, and `# total - as it was` and
     \\`# total + 1` are sentences.
     \\
@@ -357,6 +357,11 @@ test "code commented out of a function's body is left alone" {
         \\    # else
         \\    # 0
         \\    ninth = 9
+        \\
+        \\    # if (total > 5)
+        \\    #     total
+        \\    # else 0
+        \\    tenth = 10
         \\
         \\    # for item in items {
         \\    #     log!(item)
