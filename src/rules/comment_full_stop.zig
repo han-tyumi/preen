@@ -27,8 +27,9 @@ pub const rule: Rule = .{
     \\`# Note: unused` and `# See: Item` are.
     \\
     \\Code from inside a function is left alone too, when it has an `=`, a `|>`, a `{` that ends its
-    \\line, or a call of a method or of an effect, and no two names or numbers side by side. So
-    \\`# total |> double` is code, and `# total - as it was` and `# total + 1` are sentences.
+    \\line, an `else` on a line of its own, or a call of a method or of an effect, and no two names
+    \\or numbers side by side. So `# total |> double` is code, and `# total - as it was` and
+    \\`# total + 1` are sentences.
     \\
     \\Taken for code are `# empty : a`, as `roc fmt` writes an annotation with a space before its
     \\colon, and `# spellchecker:off`, which has none after it. A line in a doc comment that starts
@@ -429,6 +430,18 @@ test "code commented out of a function's body is left alone" {
         \\    #     Err(_) => 0
         \\    # }
         \\    seventh = 7
+        \\
+        \\    # if (total > 5)
+        \\    #     total
+        \\    # else
+        \\    #     0
+        \\    eighth = 8
+        \\
+        \\    # if (total > 5)
+        \\    # total
+        \\    # else
+        \\    # 0
+        \\    ninth = 9
         \\
         \\    # for item in items {
         \\    #     log!(item)

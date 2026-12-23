@@ -32,8 +32,9 @@ pub const rule: Rule = .{
     \\line. Words alone are a sentence, also where they'd be Roc as well, as `# crash here` is.
     \\
     \\Code from inside a function is left alone too, when it has an `=`, a `|>`, a `{` that ends its
-    \\line, or a call of a method or of an effect, and no two names or numbers side by side. So
-    \\`# total |> double` is code, and `# total - as it was` and `# total + 1` are sentences.
+    \\line, an `else` on a line of its own, or a call of a method or of an effect, and no two names
+    \\or numbers side by side. So `# total |> double` is code, and `# total - as it was` and
+    \\`# total + 1` are sentences.
     \\
     \\A comment that was commented out, such as `# # twice a number.`, still starts as a sentence.
     ,
@@ -345,6 +346,18 @@ test "code commented out of a function's body is left alone" {
         \\    # }
         \\    seventh = 7
         \\
+        \\    # if (total > 5)
+        \\    #     total
+        \\    # else
+        \\    #     0
+        \\    eighth = 8
+        \\
+        \\    # if (total > 5)
+        \\    # total
+        \\    # else
+        \\    # 0
+        \\    ninth = 9
+        \\
         \\    # for item in items {
         \\    #     log!(item)
         \\    # }
@@ -364,7 +377,7 @@ test "words in a function's body are a sentence, also with marks between them" {
         \\    # total - the rest
         \\    second = 2
         \\
-        \\    # sold/kept
+        \\    # sold / kept
         \\    third = 3
         \\
         \\    # sold, kept
@@ -386,6 +399,7 @@ test "words in a function's body are a sentence, also with marks between them" {
     ,
         \\2:2: `the` starts a comment, so it takes a capital, or backticks if it's a name
         \\6:2: `total` starts a comment, so it takes a capital, or backticks if it's a name
+        \\9:2: `sold` starts a comment, so it takes a capital, or backticks if it's a name
         \\12:2: `sold` starts a comment, so it takes a capital, or backticks if it's a name
         \\15:2: `total` starts a comment, so it takes a capital, or backticks if it's a name
         \\18:2: `total` starts a comment, so it takes a capital, or backticks if it's a name
