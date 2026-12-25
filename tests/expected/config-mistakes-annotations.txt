@@ -1,0 +1,5 @@
+::error file=preen.roc,line=2,col=7,endLine=2,endColumn=20,title=Unknown Rule::preen does not have a rule named `tests-first`.
+::error file=preen.roc,line=2,col=22,endLine=2,endColumn=39,title=Unexpected Config::This is not a plain string.
+::error file=preen.roc,line=3,col=2,endLine=3,endColumn=4,title=Unknown Field::The config does not take a field named `of`.
+::error file=preen.roc,line=4,col=8,endLine=4,endColumn=20,title=Conflicting Choices::`tests-last` is in both `on` and `off`.
+::error file=preen.roc,line=5,col=2,endLine=5,endColumn=4,title=Repeated Name::`on` is in the config more than once.
