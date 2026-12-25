@@ -29,8 +29,8 @@ writer: *std.Io.Writer,
 /// they're given.
 config: reporting.ReportingConfig,
 
-/// Where each finding, and each syntax error that has a place, is also written as a GitHub
-/// `::error` command. Null when that isn't asked for.
+/// Where each finding, syntax error, config mistake and unreadable file or folder is also written
+/// as a GitHub `::error` command. Null when that isn't asked for.
 error_commands: ?*std.Io.Writer = null,
 
 pub const Error = Allocator.Error || std.Io.Writer.Error;
@@ -100,12 +100,12 @@ pub fn printSyntaxErrors(
         );
         try printer.printReport(&report, source.path);
 
-        // The compiler counts a report's lines and columns from one.
-        const region = report.getRegionInfo() orelse continue;
-        const span = inCodePoints(source, .{
+        // A report on a line that isn't UTF-8 has no place. The compiler counts a report's
+        // lines and columns from one.
+        const span = if (report.getRegionInfo()) |region| inCodePoints(source, .{
             .start = .{ .line = region.start_line_idx, .column = region.start_col_idx },
             .end = .{ .line = region.end_line_idx, .column = region.end_col_idx },
-        });
+        }) else null;
         try printer.writeReportCommand(arena, &report, .{ .path = source.path, .span = span });
     }
     return ast.tokenize_diagnostics.items.len + ast.parse_diagnostics.items.len;
@@ -705,6 +705,19 @@ test "a syntax error is also an error command, though its report has no place" {
         "::error file=Util.roc,line=1,col=9,endLine=1,endColumn=9," ++
             "title=Leading Zero::Numbers cannot have leading zeros.\n",
         commands.written(),
+    );
+}
+
+test "a syntax error whose report has no place is an error command about all of its file" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+
+    // The compiler leaves the place out when the line it would quote isn't UTF-8.
+    const source: Source = try .init(arena.allocator(), "Util.roc", "a = ) # \xff\n");
+    try expectCommands(
+        .{ .syntax_errors = &source },
+        "::error file=Util.roc,title=Unexpected Expression Syntax::I was parsing an " ++
+            "expression, and this token cannot start an expression here.\n",
     );
 }
 
