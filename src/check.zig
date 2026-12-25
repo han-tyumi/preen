@@ -224,6 +224,9 @@ const Expected = struct {
 
     /// What some of the files are left as. Their reports have to be there when there's a tally.
     files: []const File = &.{},
+
+    /// The GitHub commands, when they're what's compared.
+    error_commands: ?[]const u8 = null,
 };
 
 fn expectRun(given: Run, expected: Expected) !void {
@@ -236,17 +239,26 @@ fn expectRun(given: Run, expected: Expected) !void {
 
     var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer output.deinit();
+    var error_commands: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer error_commands.deinit();
     const found: discovery.Found = .{ .files = given.paths, .unreadable = &.{} };
     const outcome = try run(std.testing.allocator, io, found, .{
         .rules = given.rules,
         .fixes = given.fixes,
-        .printer = .{ .writer = &output.writer, .config = .initColorTerminal() },
+        .printer = .{
+            .writer = &output.writer,
+            .config = .initColorTerminal(),
+            .error_commands = &error_commands.writer,
+        },
         .working_folder = temporary.dir,
     });
     defer std.testing.allocator.free(outcome.fixed);
     try std.testing.expectEqual(expected.tally, outcome.tally);
     try std.testing.expectEqualDeep(expected.fixed, outcome.fixed);
     try std.testing.expectEqual(expected.tally.isEmpty(), output.written().len == 0);
+    if (expected.error_commands) |commands| {
+        try std.testing.expectEqualStrings(commands, error_commands.written());
+    }
     for (expected.files) |file| {
         var buffer: [128]u8 = undefined;
         const text = try temporary.dir.readFile(io, file.name, &buffer);
@@ -322,6 +334,20 @@ test "a file is only written when it's asked to be fixed, and what's left is fou
         .tally = .{ .findings = 2 },
         .fixed = &.{.{ .path = "Util.roc", .fix_count = 1 }},
         .files = &.{ mended_type_file, value_files[0] },
+    });
+}
+
+test "with fixes, only what's left is an error command" {
+    try expectRun(.{
+        .files = &.{type_file},
+        .paths = &.{"Util.roc"},
+        .rules = &.{ &line_rule, &operator_rule },
+        .fixes = true,
+    }, .{
+        .tally = .{ .findings = 1 },
+        .fixed = &.{.{ .path = "Util.roc", .fix_count = 1 }},
+        .error_commands = "::error file=Util.roc,line=1,col=1,endLine=1,endColumn=2," ++
+            "title=line::a line\n",
     });
 }
 

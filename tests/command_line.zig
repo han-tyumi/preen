@@ -14,6 +14,10 @@ pub const Case = struct {
     prints_to: enum { output, errors } = .output,
     forces_color: bool = false,
 
+    /// What standard output must be, for a case that prints a report to the errors too. It's named
+    /// as the files in `tests/expected` are.
+    output_name: ?[]const u8 = null,
+
     /// What standard output must contain, for a case whose output changes with every new rule.
     contains: ?[]const u8 = null,
 };
@@ -58,6 +62,20 @@ pub const cases = [_]Case{
         .arguments = &.{ "check", "broken/Receipt.roc" },
         .exit_code = 1,
         .prints_to = .errors,
+    },
+    .{
+        .name = "finding",
+        .arguments = &.{ "check", "--github-annotations", "shop/Price.roc" },
+        .exit_code = 2,
+        .prints_to = .errors,
+        .output_name = "finding-annotations",
+    },
+    .{
+        .name = "syntax-error",
+        .arguments = &.{ "check", "--github-annotations", "broken/Receipt.roc" },
+        .exit_code = 1,
+        .prints_to = .errors,
+        .output_name = "syntax-error-annotations",
     },
     .{
         .name = "missing-file",

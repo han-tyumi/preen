@@ -207,7 +207,12 @@ fn addCase(
         },
         .errors => {
             run.addCheck(.{ .expect_stderr_snapshot = printed });
-            run.expectStdOutEqual("");
+            if (case.output_name) |name| {
+                const expected = builder.path(builder.fmt("tests/expected/{s}.txt", .{name}));
+                run.addCheck(.{ .expect_stdout_snapshot = expected });
+            } else {
+                run.expectStdOutEqual("");
+            }
         },
     }
     run.expectExitCode(case.exit_code);

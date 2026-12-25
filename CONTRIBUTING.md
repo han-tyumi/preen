@@ -36,6 +36,8 @@ preen is a Zig program built on the Roc compiler's own parser, which `build.zig.
 - `src/Tally.zig` counts what a run found, for the summary and the exit code.
 - `src/Printer.zig` prints findings, errors and the summary through the compiler's reports, and
   `src/terminal.zig` decides on colors and width. `src/catalog.zig` prints the rules themselves.
+- `src/ErrorCommand.zig` is one `::error` line for GitHub, which `Printer` writes when it's asked
+  to.
 - `src/licenses.zig` has the notices preen owes for the code it's built with, from `legal_details`.
 - `src/Source.zig` is one Roc file as the compiler's parser read it: its text, tokens and tree.
 - `src/Tree.zig` is every statement, expression, pattern and type annotation in a file, at any

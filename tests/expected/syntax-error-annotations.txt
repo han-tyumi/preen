@@ -1,0 +1,2 @@
+::error file=broken/Receipt.roc,line=4,col=1,endLine=4,endColumn=2,title=Unexpected Expression Syntax::I was parsing an expression, and this token cannot start an expression here.
+::error file=broken/Receipt.roc,line=5,col=1,endLine=5,endColumn=1,title=Expected Closing Brace::I was parsing a block expression, and I expected `}` before the file ended.

@@ -13,6 +13,7 @@ const arguments = @import("arguments.zig");
 const Config = @import("Config.zig");
 const config_record = @import("config_record.zig");
 const discovery = @import("discovery.zig");
+const ErrorCommand = @import("ErrorCommand.zig");
 const Finding = @import("Finding.zig");
 const fix = @import("fix.zig");
 const Rule = @import("Rule.zig");
@@ -27,6 +28,10 @@ writer: *std.Io.Writer,
 /// The width and colors to print with. Its `source_path_base` isn't read: paths are printed as
 /// they're given.
 config: reporting.ReportingConfig,
+
+/// Where each finding, and each syntax error that has a place, is also written as a GitHub
+/// `::error` command. Null when that isn't asked for.
+error_commands: ?*std.Io.Writer = null,
 
 pub const Error = Allocator.Error || std.Io.Writer.Error;
 
@@ -56,6 +61,18 @@ pub fn printFinding(
         );
     }
     try printer.printReport(&report, source.path);
+
+    if (printer.error_commands) |commands| {
+        const span = spanOf(source, finding.region);
+        const command: ErrorCommand = .{
+            .path = source.path,
+            .start = span.start,
+            .end = span.end,
+            .title = finding.rule.name,
+            .message = finding.message,
+        };
+        try command.write(commands);
+    }
 }
 
 /// Prints the compiler's own reports of a file's syntax errors, and returns how many there are.
@@ -71,6 +88,10 @@ pub fn printSyntaxErrors(
         // Some of these have no place in the file, and would leave out which file it is.
         if (report.getRegionInfo() == null) try report.setFile(source.path);
         try printer.printReport(&report, source.path);
+
+        // The tokenizer knows where the error is, though its report doesn't say.
+        const span = spanOf(source, diagnostic.region);
+        try printer.writeSyntaxErrorCommand(arena, &report, .{ .path = source.path, .span = span });
     }
     for (ast.parse_diagnostics.items) |diagnostic| {
         const report = try ast.parseDiagnosticToReport(
@@ -80,8 +101,45 @@ pub fn printSyntaxErrors(
             source.path,
         );
         try printer.printReport(&report, source.path);
+
+        // The compiler counts a report's lines and columns from one.
+        const region = report.getRegionInfo() orelse continue;
+        try printer.writeSyntaxErrorCommand(arena, &report, .{ .path = source.path, .span = .{
+            .start = .{ .line = region.start_line_idx, .column = region.start_col_idx },
+            .end = .{ .line = region.end_line_idx, .column = region.end_col_idx },
+        } });
     }
     return ast.tokenize_diagnostics.items.len + ast.parse_diagnostics.items.len;
+}
+
+fn writeSyntaxErrorCommand(
+    printer: Printer,
+    arena: Allocator,
+    report: *const Report,
+    place: struct { path: []const u8, span: Span },
+) Error!void {
+    const commands = printer.error_commands orelse return;
+    var headline: std.Io.Writer.Allocating = .init(arena);
+    try reporting.renderDocument(&report.headline, &headline.writer, .language_server);
+    const command: ErrorCommand = .{
+        .path = place.path,
+        .start = place.span.start,
+        .end = place.span.end,
+        .title = report.title,
+        .message = headline.written(),
+    };
+    try command.write(commands);
+}
+
+/// Where something starts, and the place one column after its last.
+const Span = struct { start: Source.Position, end: Source.Position };
+
+fn spanOf(source: *const Source, region: base.Region) Span {
+    const info = source.env.calcRegionInfo(region);
+    return .{
+        .start = .{ .line = info.start_line_idx + 1, .column = info.start_col_idx + 1 },
+        .end = .{ .line = info.end_line_idx + 1, .column = info.end_col_idx + 1 },
+    };
 }
 
 /// Prints why a file or folder couldn't be read.
@@ -586,6 +644,44 @@ test "a finding is a warning under its rule's name, with the code it's about" {
         \\
         \\
     , recorder.output.written());
+}
+
+test "a finding is also an error command, at its place, when one is asked for" {
+    var recorder: Recorder = .init();
+    defer recorder.deinit();
+    const arena = recorder.arena.allocator();
+    var commands: std.Io.Writer.Allocating = .init(arena);
+    var printer = recorder.printer();
+    printer.error_commands = &commands.writer;
+    const source: Source = try .init(arena, "src/Util.roc", "Util := [].{\n}\n");
+    for ([_]base.Region{ .from_raw_offsets(5, 7), .from_raw_offsets(5, 14) }) |region| {
+        try printer.printFinding(arena, &source, .{
+            .rule = &example_rule,
+            .region = region,
+            .message = "opaque",
+        });
+    }
+    try std.testing.expectEqualStrings(
+        \\::error file=src/Util.roc,line=1,col=6,endLine=1,endColumn=8,title=void-module::opaque
+        \\::error file=src/Util.roc,line=1,endLine=2,title=void-module::opaque
+        \\
+    , commands.written());
+}
+
+test "a syntax error is also an error command, though its report has no place" {
+    var recorder: Recorder = .init();
+    defer recorder.deinit();
+    const arena = recorder.arena.allocator();
+    var commands: std.Io.Writer.Allocating = .init(arena);
+    var printer = recorder.printer();
+    printer.error_commands = &commands.writer;
+    const source: Source = try .init(arena, "Util.roc", "name = 01\n");
+    try std.testing.expectEqual(1, try printer.printSyntaxErrors(arena, &source));
+    try std.testing.expectEqualStrings(
+        "::error file=Util.roc,line=1,col=9,endLine=1,endColumn=9," ++
+            "title=Leading Zero::Numbers cannot have leading zeros.\n",
+        commands.written(),
+    );
 }
 
 test "a finding that has edits says it can be fixed" {
