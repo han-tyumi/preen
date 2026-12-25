@@ -139,8 +139,9 @@ const check_help =
     \\Run `preen rules` to see the rules, and which of them run.
     \\
     \\GitHub shows what --github-annotations prints on the lines of a pull request, for syntax
-    \\errors too. It goes to standard output, after the report. Run preen at the top of the
-    \\repository, as GitHub takes the paths to start there. A workflow step:
+    \\errors and mistakes in preen.roc too, and on a file or folder that can't be read. It goes to
+    \\standard output, after the report. Run preen at the top of the repository, as GitHub takes
+    \\the paths to start there. A workflow step:
     \\    - run: preen check --github-annotations
     \\
 ;

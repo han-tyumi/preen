@@ -11,28 +11,32 @@ const ErrorCommand = @This();
 
 /// From the top of the repository, with `/` between folders.
 path: []const u8,
-start: Source.Position,
 
-/// The column is the one after the last.
-end: Source.Position,
+/// Null when it's about all of a file or folder.
+span: ?Span,
 title: []const u8,
 message: []const u8,
+
+/// Where something starts, and the place one column after its last.
+pub const Span = struct { start: Source.Position, end: Source.Position };
 
 /// Writes the command on a line of its own.
 pub fn write(command: ErrorCommand, writer: *std.Io.Writer) std.Io.Writer.Error!void {
     try writer.writeAll("::error file=");
-    try writeEscaped(writer, command.path, .property);
-    try writer.print(",line={d}", .{command.start.line});
+    try writeEscaped(writer, command.path, .{ .part = .property });
+    if (command.span) |span| {
+        try writer.print(",line={d}", .{span.start.line});
 
-    // GitHub takes columns only for what's on one line.
-    const is_one_line = command.start.line == command.end.line;
-    if (is_one_line) try writer.print(",col={d}", .{command.start.column});
-    try writer.print(",endLine={d}", .{command.end.line});
-    if (is_one_line) try writer.print(",endColumn={d}", .{command.end.column});
+        // GitHub takes columns only for what's on one line.
+        const is_one_line = span.start.line == span.end.line;
+        if (is_one_line) try writer.print(",col={d}", .{span.start.column});
+        try writer.print(",endLine={d}", .{span.end.line});
+        if (is_one_line) try writer.print(",endColumn={d}", .{span.end.column});
+    }
     try writer.writeAll(",title=");
-    try writeEscaped(writer, command.title, .property);
+    try writeEscaped(writer, command.title, .{ .part = .property });
     try writer.writeAll("::");
-    try writeEscaped(writer, command.message, .message);
+    try writeEscaped(writer, command.message, .{ .part = .message });
     try writer.writeByte('\n');
 }
 
@@ -40,13 +44,13 @@ pub fn write(command: ErrorCommand, writer: *std.Io.Writer) std.Io.Writer.Error!
 fn writeEscaped(
     writer: *std.Io.Writer,
     text: []const u8,
-    part: enum { property, message },
+    options: struct { part: enum { property, message } },
 ) std.Io.Writer.Error!void {
     for (text) |byte| switch (byte) {
         '%' => try writer.writeAll("%25"),
         '\r' => try writer.writeAll("%0D"),
         '\n' => try writer.writeAll("%0A"),
-        ':', ',' => if (part == .property)
+        ':', ',' => if (options.part == .property)
             try writer.print("%{X:0>2}", .{byte})
         else
             try writer.writeByte(byte),
@@ -63,8 +67,7 @@ fn expectLine(command: ErrorCommand, expected: []const u8) !void {
 
 const example: ErrorCommand = .{
     .path = "shop/Price.roc",
-    .start = .{ .line = 1, .column = 1 },
-    .end = .{ .line = 1, .column = 6 },
+    .span = .{ .start = .{ .line = 1, .column = 1 }, .end = .{ .line = 1, .column = 6 } },
     .title = "void-module",
     .message = "`Price` has no data in it, so it's `Price :: [].{`",
 };
@@ -76,12 +79,19 @@ test "an error on one line has its columns" {
 
 test "an error over more than one line has no columns" {
     var command = example;
-    command.end = .{ .line = 3, .column = 2 };
+    command.span = .{ .start = .{ .line = 1, .column = 1 }, .end = .{ .line = 3, .column = 2 } };
     command.message = "long";
     try expectLine(
         command,
         "::error file=shop/Price.roc,line=1,endLine=3,title=void-module::long\n",
     );
+}
+
+test "an error about all of a file has neither lines nor columns" {
+    var command = example;
+    command.span = null;
+    command.message = "unread";
+    try expectLine(command, "::error file=shop/Price.roc,title=void-module::unread\n");
 }
 
 test "what would end a property or the message is escaped" {

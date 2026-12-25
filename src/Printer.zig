@@ -63,11 +63,9 @@ pub fn printFinding(
     try printer.printReport(&report, source.path);
 
     if (printer.error_commands) |commands| {
-        const span = spanOf(source, finding.region);
         const command: ErrorCommand = .{
             .path = source.path,
-            .start = span.start,
-            .end = span.end,
+            .span = spanOf(source, finding.region),
             .title = finding.rule.name,
             .message = finding.message,
         };
@@ -91,7 +89,7 @@ pub fn printSyntaxErrors(
 
         // The tokenizer knows where the error is, though its report doesn't say.
         const span = spanOf(source, diagnostic.region);
-        try printer.writeSyntaxErrorCommand(arena, &report, .{ .path = source.path, .span = span });
+        try printer.writeReportCommand(arena, &report, .{ .path = source.path, .span = span });
     }
     for (ast.parse_diagnostics.items) |diagnostic| {
         const report = try ast.parseDiagnosticToReport(
@@ -104,42 +102,63 @@ pub fn printSyntaxErrors(
 
         // The compiler counts a report's lines and columns from one.
         const region = report.getRegionInfo() orelse continue;
-        try printer.writeSyntaxErrorCommand(arena, &report, .{ .path = source.path, .span = .{
+        const span = inCodePoints(source, .{
             .start = .{ .line = region.start_line_idx, .column = region.start_col_idx },
             .end = .{ .line = region.end_line_idx, .column = region.end_col_idx },
-        } });
+        });
+        try printer.writeReportCommand(arena, &report, .{ .path = source.path, .span = span });
     }
     return ast.tokenize_diagnostics.items.len + ast.parse_diagnostics.items.len;
 }
 
-fn writeSyntaxErrorCommand(
+/// Writes a report's title and headline as an error command, when one is asked for.
+fn writeReportCommand(
     printer: Printer,
     arena: Allocator,
     report: *const Report,
-    place: struct { path: []const u8, span: Span },
+    place: struct { path: []const u8, span: ?ErrorCommand.Span },
 ) Error!void {
     const commands = printer.error_commands orelse return;
     var headline: std.Io.Writer.Allocating = .init(arena);
     try reporting.renderDocument(&report.headline, &headline.writer, .language_server);
     const command: ErrorCommand = .{
         .path = place.path,
-        .start = place.span.start,
-        .end = place.span.end,
+        .span = place.span,
         .title = report.title,
         .message = headline.written(),
     };
     try command.write(commands);
 }
 
-/// Where something starts, and the place one column after its last.
-const Span = struct { start: Source.Position, end: Source.Position };
-
-fn spanOf(source: *const Source, region: base.Region) Span {
+/// Where a region is, as an error command says it.
+fn spanOf(source: *const Source, region: base.Region) ErrorCommand.Span {
     const info = source.env.calcRegionInfo(region);
-    return .{
+    return inCodePoints(source, .{
         .start = .{ .line = info.start_line_idx + 1, .column = info.start_col_idx + 1 },
         .end = .{ .line = info.end_line_idx + 1, .column = info.end_col_idx + 1 },
+    });
+}
+
+/// Takes a span whose columns count bytes, as the compiler's do, to one whose columns count code
+/// points.
+fn inCodePoints(source: *const Source, span: ErrorCommand.Span) ErrorCommand.Span {
+    return .{
+        .start = positionInCodePoints(source, span.start),
+        .end = positionInCodePoints(source, span.end),
     };
+}
+
+fn positionInCodePoints(source: *const Source, position: Source.Position) Source.Position {
+    // An empty file has no lines to look up.
+    if (position.column == 1) return position;
+
+    const line_start = source.env.line_starts.items()[position.line - 1];
+    var column: u32 = 1;
+    for (source.text[line_start..][0 .. position.column - 1]) |byte| {
+        // Every byte of a code point but its first starts with the bits `10`.
+        if (byte & 0xC0 != 0x80) column += 1;
+    }
+    return .{ .line = position.line, .column = column };
 }
 
 /// Prints why a file or folder couldn't be read.
@@ -176,6 +195,7 @@ pub fn printUnreadable(
         );
     }
     try printer.printReport(&report, unreadable.path);
+    try printer.writeReportCommand(arena, &report, .{ .path = unreadable.path, .span = null });
 }
 
 pub const Unwritable = struct { path: []const u8, reason: anyerror };
@@ -402,6 +422,10 @@ fn printConfigMistake(
         .repeated, .on_and_off, .allowed_again => {},
     }
     try printer.printReport(&report, source.path);
+    try printer.writeReportCommand(arena, &report, .{
+        .path = source.path,
+        .span = if (mistake.region) |region| spanOf(source, region) else null,
+    });
 }
 
 fn addConfigExample(document: *reporting.Document) Allocator.Error!void {
@@ -681,6 +705,90 @@ test "a syntax error is also an error command, though its report has no place" {
         "::error file=Util.roc,line=1,col=9,endLine=1,endColumn=9," ++
             "title=Leading Zero::Numbers cannot have leading zeros.\n",
         commands.written(),
+    );
+}
+
+/// Fails unless printing `printed` writes these error commands.
+fn expectCommands(
+    printed: union(enum) {
+        config_problem: Config.Problem,
+        syntax_errors: *const Source,
+    },
+    expected: []const u8,
+) !void {
+    var recorder: Recorder = .init();
+    defer recorder.deinit();
+    const arena = recorder.arena.allocator();
+    var commands: std.Io.Writer.Allocating = .init(arena);
+    var printer = recorder.printer();
+    printer.error_commands = &commands.writer;
+    switch (printed) {
+        .config_problem => |problem| try printer.printConfigProblem(arena, problem),
+        .syntax_errors => |source| _ = try printer.printSyntaxErrors(arena, source),
+    }
+    try std.testing.expectEqualStrings(expected, commands.written());
+}
+
+test "a mistake in the config is an error command at its place, when it has one" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const source: Source = try .init(arena.allocator(), "preen.roc", "preen = { on: [] }\n");
+    try expectCommands(
+        .{ .config_problem = .{ .mistaken = .{ .source = &source, .mistakes = &.{
+            .{ .region = .from_raw_offsets(10, 12), .kind = .{ .repeated = "on" } },
+            .{ .region = null, .kind = .missing_record },
+        } } } },
+        "::error file=preen.roc,line=1,col=11,endLine=1,endColumn=13," ++
+            "title=Repeated Name::`on` is in the config more than once.\n" ++
+            "::error file=preen.roc,title=Missing Config::" ++
+            "preen.roc does not have a top-level `preen`.\n",
+    );
+}
+
+test "what can't be read is an error command about all of it" {
+    try expectCommands(.{ .config_problem = .{ .unreadable = .{
+        .path = "preen.roc",
+        .kind = .file,
+        .reason = error.AccessDenied,
+    } } },
+        \\::error file=preen.roc,title=Could Not Read File::I could not read the file preen.roc.
+        \\
+    );
+}
+
+test "an error command's columns count code points, where the compiler's count bytes" {
+    var recorder: Recorder = .init();
+    defer recorder.deinit();
+    const arena = recorder.arena.allocator();
+    var commands: std.Io.Writer.Allocating = .init(arena);
+    var printer = recorder.printer();
+    printer.error_commands = &commands.writer;
+
+    // Each `é` is two bytes, and the `😀` four.
+    const source: Source = try .init(arena, "Util.roc", "a = \"é😀\" # é\n");
+    try printer.printFinding(arena, &source, .{
+        .rule = &example_rule,
+        .region = .from_raw_offsets(13, 17),
+        .message = "found",
+    });
+    try std.testing.expectEqualStrings(
+        "::error file=Util.roc,line=1,col=10,endLine=1,endColumn=13,title=void-module::found\n",
+        commands.written(),
+    );
+
+    // One error that the tokenizer finds, and one that the parser does.
+    const tokenized: Source = try .init(arena, "Util.roc", "a = (\"é\", 01)\n");
+    try expectCommands(
+        .{ .syntax_errors = &tokenized },
+        "::error file=Util.roc,line=1,col=12,endLine=1,endColumn=12," ++
+            "title=Leading Zero::Numbers cannot have leading zeros.\n",
+    );
+    const parsed: Source = try .init(arena, "Util.roc", "a = \"é\" )\n");
+    try expectCommands(
+        .{ .syntax_errors = &parsed },
+        "::error file=Util.roc,line=1,col=9,endLine=1,endColumn=10," ++
+            "title=Unexpected Statement::I was parsing a statement, and this token " ++
+            "cannot start a statement here.\n",
     );
 }
 

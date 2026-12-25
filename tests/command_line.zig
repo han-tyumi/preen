@@ -84,6 +84,13 @@ pub const cases = [_]Case{
         .prints_to = .errors,
     },
     .{
+        .name = "missing-file",
+        .arguments = &.{ "check", "--github-annotations", "shop/Missing.roc" },
+        .exit_code = 1,
+        .prints_to = .errors,
+        .output_name = "missing-file-annotations",
+    },
+    .{
         .name = "folder",
         .arguments = &.{ "check", "./shop/" },
         .exit_code = 2,
@@ -180,6 +187,14 @@ pub const cases = [_]Case{
         .arguments = &.{ "check", "../../../shop" },
         .exit_code = 1,
         .prints_to = .errors,
+    },
+    .{
+        .name = "config-mistakes",
+        .folder = "broken/configs/mistakes",
+        .arguments = &.{ "check", "--github-annotations", "../../../shop" },
+        .exit_code = 1,
+        .prints_to = .errors,
+        .output_name = "config-mistakes-annotations",
     },
     .{
         .name = "config-not-lists",

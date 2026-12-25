@@ -52,10 +52,11 @@ Price := [].{
 
 ## On a pull request
 
-`--github-annotations` also prints each finding, and each syntax error, as a
-[workflow command](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands),
-which GitHub shows on the lines of the pull request. The report is the same, and so is the exit code.
-In a workflow, after the repository is checked out:
+`--github-annotations` also prints each finding, each syntax error and each mistake in `preen.roc` as
+a [workflow command](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands),
+which GitHub shows on the lines of the pull request. A file or folder that can't be read gets one
+too, with no line. The report is the same, and so is the exit code. In a workflow, after the
+repository is checked out:
 
 ```yaml
 - uses: jdx/mise-action@v5
