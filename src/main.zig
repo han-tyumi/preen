@@ -56,7 +56,17 @@ fn run(init: std.process.Init, command: arguments.Command, printers: Printers) !
     const arena = init.arena.allocator();
     const output = printers.output.writer;
     switch (command) {
-        .check => |requested| return checkPaths(init, requested, printers),
+        .check => |requested| return check_command: {
+            var error_commands: std.Io.Writer.Allocating = .init(arena);
+            var check_printers = printers;
+            if (requested.annotates) check_printers.reports.error_commands = &error_commands.writer;
+            const exit_code = try checkPaths(init, requested, check_printers);
+
+            // After the whole report, so that it reads the same with them.
+            try printers.reports.writer.flush();
+            try output.writeAll(error_commands.written());
+            break :check_command exit_code;
+        },
         .rules => return listRules(init, printers),
         .explain => |rule| try catalog.explain(output, rule),
         .version => try output.print("preen {s}, for Roc {s}\n", .{ versions.preen, versions.roc }),

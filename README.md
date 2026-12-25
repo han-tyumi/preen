@@ -16,6 +16,7 @@ preen check src                     # every .roc file in src, against the defaul
 preen check --rule=<name> src       # and a rule that isn't a default
 preen check --no-rule=<name> src    # without one of the defaults
 preen check --fix src               # mend what can be, and show what's left
+preen check --github-annotations    # also mark what's found on a pull request's lines
 ```
 
 A project writes its choice in a file named `preen.roc`:
@@ -48,6 +49,21 @@ Price := [].{
 
 ── 0 errors and 1 finding ─────────────────────────────────────── shop/Price.roc
 ```
+
+## On a pull request
+
+`--github-annotations` also prints each finding, and each syntax error, as a
+[workflow command](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-commands),
+which GitHub shows on the lines of the pull request. The report is the same, and so is the exit code.
+In a workflow, after the repository is checked out:
+
+```yaml
+- uses: jdx/mise-action@v5
+- run: preen check --github-annotations
+```
+
+Run it at the top of the repository, as GitHub takes the paths to start there. GitHub shows only the
+first 10 errors of a step this way, and the log has them all.
 
 ## Install
 
