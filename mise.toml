@@ -18,14 +18,7 @@ run = "lefthook install"
 
 [tasks.build]
 description = "Build preen into zig-out/bin"
-run = [
-  "zig build -Doptimize=ReleaseSafe",
-  "zig-out/bin/preen check --github-annotations annotation-trial || true",
-]
-run_windows = [
-  "zig build -Doptimize=ReleaseSafe",
-  "zig-out\\bin\\preen check --github-annotations annotation-trial || exit /b 0",
-]
+run = "zig build -Doptimize=ReleaseSafe"
 
 [tasks.release]
 description = "Pack preen for every system into zig-out/release"
